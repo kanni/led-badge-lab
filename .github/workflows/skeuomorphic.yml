@@ -21,7 +21,7 @@ jobs:
     runs-on: xcode-27
     permissions:
       contents: write # Only for the skeuomorphic-preview prerelease.
-    timeout-minutes: 18
+    timeout-minutes: 35
     env:
       PROJECT: LEDFunctionLab.xcodeproj
       SCHEME: LEDFunctionLab

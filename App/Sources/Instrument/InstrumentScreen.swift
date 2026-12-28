@@ -65,7 +65,10 @@ struct InstrumentBadge: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        // The badge keeps its own height for the width it gets; the display below takes what is left.
         LEDPreview(model: model, isActive: scenePhase == .active)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(2)
     }
 }
 

@@ -20,7 +20,7 @@ shot() { # device name screen [more launch arguments]
   local device="$1" name="$2" screen="$3"; shift 3
   xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
   xcrun simctl launch "$device" "$bundle" -demo "$screen" "$@" >/dev/null || { echo "Could not open $name"; return; }
-  sleep "${WAIT:-3}"
+  sleep "${WAIT:-5}"
   xcrun simctl io "$device" screenshot "$out/$name.png" >/dev/null 2>&1 && echo "Took $name"
 }
 
@@ -36,6 +36,7 @@ for screen in home3d adjust adjust3d advanced advanced3d layer scope output move
   shot "$phone" "phone-$screen" "$screen"
 done
 shot "$phone" phone-landscape-home3d home3d -demoLandscape
+shot "$phone" phone-landscape-home home -demoLandscape
 
 look "$phone" dark large
 for screen in home adjust3d scope designs settings presets3d; do
