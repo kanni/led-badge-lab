@@ -61,7 +61,10 @@ with sync_playwright() as p:
     settings = page.get_by_role("button", name="Open Settings")
 
     check("button says Send to badge", page.inner_text("#send") == "Send to badge")
-    check("Save JSON is visible", page.is_visible("#json"))
+    check("the first view is calm", not page.is_visible("#adjust") and not page.is_visible("#adv") and not page.is_visible("#json")
+          and page.locator("#quick input[type=range]:visible").count() == 3)
+    check("Send is within reach", page.evaluate("(r=>r.top>0&&r.bottom<=innerHeight)(document.getElementById('send').getBoundingClientRect())"))
+    check("page is told about the home indicator", "viewport-fit=cover" in page.get_attribute("meta[name=viewport]", "content"))
     check("Cancel and Open Settings start hidden", not cancel.is_visible() and not settings.is_visible())
 
     page.evaluate("()=>{const b=document.getElementById('send');b.click();b.click();b.onclick()}")
@@ -84,7 +87,6 @@ with sync_playwright() as p:
     ready()
     check("denied offers Open Settings", status() == "Not allowed." and settings.is_visible())
     if SHOTS:
-        page.evaluate("document.getElementById('send').scrollIntoView({block:'center'})")
         page.screenshot(path=SHOTS / "native-denied.png")
     settings.click()
     check("Open Settings reaches the app", count("settings") == 1)
@@ -97,6 +99,8 @@ with sync_playwright() as p:
     ready()
     check("cancel is shown", status().startswith("Stopped") and not settings.is_visible())
 
+    page.click("#more")
+    check("Save JSON is in the save sheet", page.is_visible("#json"))
     page.click("#json")
     save = page.evaluate("posts.filter(p=>p.cmd==='save').pop()")
     check("save passes a name and JSON", save["name"].endswith(".json") and '"messages"' in save["text"])
@@ -113,19 +117,35 @@ with sync_playwright() as p:
     check("editor copy goes to the app", page.evaluate("posts.filter(p=>p.cmd==='copy').pop().text").startswith("BADGE1:"))
     page.evaluate("answer('copy','done')")
 
+    page.select_option("#pace", "careful")
+    page.click("#share [data-close]")
+    page.click("#send")
+    check("Careful reaches the app", page.evaluate("posts.filter(p=>p.cmd==='send').pop().careful") is True)
+    page.evaluate("answer('send','done','All packets sent.')")
+    ready()
+
     page.click("#keep")
     page.reload()
     page.wait_for_selector("[data-p]")
-    check("kept patches survive a reload", page.locator("#favs [data-f]").count() == 1)
+    check("Careful survives a reload", page.input_value("#pace") == "careful")
+    page.click("#kept")
+    check("kept designs survive a reload", page.locator("#lib [data-f]").count() == 1)
+    check("kept note names the app", page.inner_text("#keepnote") == "These stay in this app.")
+    page.click("#lib [data-x]")
+    page.click("#goneu")
+    check("removing a kept design can be undone", page.locator("#lib [data-f]").count() == 1)
+    page.click("#lib [data-close]")
 
     sizes = []
-    for i in range(page.locator("[data-p]").count()):
-        page.locator("[data-p]").nth(i).click()
-        page.click("#send")
-        sizes.append(len(base64.b64decode(page.evaluate("posts.filter(p=>p.cmd==='send').pop().data"))))
-        page.evaluate("answer('send','done','ok')")
-        ready()
-    check(f"every patch is within the limit (largest {max(sizes)})", max(sizes) <= 8192)
+    for kind in ("pattern", "3d"):
+        page.check(f"#kind [value='{kind}']", force=True)
+        for i in range(page.locator("#strip [data-p]").count()):
+            page.locator("#strip [data-p]").nth(i).click()
+            page.click("#send")
+            sizes.append(len(base64.b64decode(page.evaluate("posts.filter(p=>p.cmd==='send').pop().data"))))
+            page.evaluate("answer('send','done','ok')")
+            ready()
+    check(f"all {len(sizes)} presets are within the limit (largest {max(sizes)})", len(sizes) > 40 and max(sizes) <= 8192)
 
     check("no sideways scrolling", page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
     if SHOTS:
@@ -138,7 +158,7 @@ with sync_playwright() as p:
     # The page as iOS before 17.5 sees it: no light-dark(), so the fallback colours apply.
     old_html = HTML.replace("@supports not (color:light-dark(#000,#fff))", "@supports (color:red)")
     old_html = re.sub(r"light-dark\([^()]*\)", "unknown(x)", old_html)
-    for scheme, colour in (("light", "rgb(255, 106, 43)"), ("dark", "rgb(69, 26, 7)")):
+    for scheme, colour in (("light", "rgb(244, 242, 239)"), ("dark", "rgb(14, 13, 12)")):
         old = open_page(browser, html=old_html, color_scheme=scheme)
         check(f"older iOS colours, {scheme}", old.evaluate("getComputedStyle(document.body).backgroundColor") == colour)
         if SHOTS:

@@ -55,10 +55,12 @@ shim = (WEB / "native_shim.js").read_text(encoding="utf-8")
 glue = (WEB / "native_glue.js").read_text(encoding="utf-8")
 css = (WEB / "native.css").read_text(encoding="utf-8") + light_dark_fallback(html)
 
-# 1. No network: drop the web font link, the page already names system fonts.
-html, links = re.subn(r'<link rel="stylesheet" href="https://fonts\.googleapis\.com/[^"]*">\n?', "", html)
-if links != 1:
-    fail(f"expected one Google Fonts link, found {links}.")
+# 1. The app's web view reaches under the home indicator. With this the page is told how
+#    much room to leave there, through env(safe-area-inset-bottom).
+html = swap(html, '<meta name="viewport" content="width=device-width,initial-scale=1">',
+            '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">', "viewport")
+if html.count("env(safe-area-inset-bottom") < 2:
+    fail("the send bar or the sheets no longer keep clear of the home indicator.")
 
 # 2. Bridge and styles, after the page's own styles and before its script.
 html = swap(html, "<script>\n/*CORE*/",
@@ -79,7 +81,7 @@ html = swap(html, "async function copy(t,ok){try{await navigator.clipboard.write
             "async function copy(t,ok){try{await(nat?nat.copy(t):navigator.clipboard.writeText(t));", "copy")
 html = swap(html, "n+='.json';const t=bm();", "n+='.json';const t=bm();if(nat)return natSave(n,t);", "saveJson")
 
-for needed in ("function encode(", "sending=false", 'id="status"', 'id="keep"', "message=(fs,g)=>["):
+for needed in ("function encode(", "sending=false", 'id="status"', 'id="sendopts"', 'id="keepnote"', 'id="hint"', "message=(fs,g)=>["):
     if needed not in html:
         fail(f"the page no longer contains {needed!r}.")
 outside = re.findall(r'(?:src|href)=["\']?(?:https?:)?//[^"\' >]+|url\(\s*["\']?(?:https?:)?//[^)]*|@import[^;]*', html)
