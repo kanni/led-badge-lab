@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon-round.png" width="128" alt=""></p>
+
 # LED Lab
 
 **Animations, 3D shapes and text for a 44 x 11 Bluetooth LED badge, made on your iPhone or iPad.**
@@ -59,10 +61,16 @@ Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six 
 
 ### And also
 
-- A live preview, random designs, undo and redo.
+- A live preview that looks like the badge, with yellow, red, green, blue, purple or white LEDs. The color is for the preview only: the LEDs on the badge keep their own.
+- 24 app icons to choose from: four designs in six colors.
+- Random designs, undo and redo.
 - **My Designs** keeps up to 100 designs, which you can rename, share and open again.
 - Export as a Badge Magic file.
 - Dark mode, large text, VoiceOver, and a side by side layout on iPad.
+
+<p align="center">
+  <img src="docs/screens/settings.png" width="24%" alt="The settings with the LED color and the app icons">
+</p>
 
 <p align="center">
   <img src="docs/screens/ipad.png" width="70%" alt="LED Lab on an iPad">
@@ -104,7 +112,7 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 
 ## Build it yourself
 
-**On GitHub:** a push to `main` runs the unit tests, builds the app and puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. You can also open **Actions > Build IPA > Run workflow**. Changes to the README alone do not start a build. In a private repository, builds use up your included Actions minutes.
+**On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
 
 **On a Mac:** with Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash scripts/build_ipa.sh` for the IPA. To run it from Xcode, use `xcodegen generate`, open `LEDFunctionLab.xcodeproj`, choose your team under **Signing & Capabilities**, change the bundle identifier to one of your own, and press Run.
 
@@ -113,6 +121,7 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 - `App/Sources/Engine` draws the frames and writes the badge formats. It uses Foundation only.
 - `Tests` compares it with golden data in `Tests/Fixtures`, which was exported from the web version's JavaScript: every frame of every preset, 300 further designs, formulas, and the bytes sent to the badge. Run the tests with **Product > Test** in Xcode.
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
+- `design/icons` holds the programs that draw the app icons, and `scripts/install_icons.py` puts the finished pictures into the app.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
