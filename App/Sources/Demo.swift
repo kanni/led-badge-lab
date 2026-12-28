@@ -31,7 +31,7 @@ enum Demo {
             state.design.x = Presets.texts[2].design.x.with(text: "LED LAB HELLO")
         case "designs-empty":
             state.kept = []
-        case "red", "green", "blue", "white":
+        case "red", "green", "blue", "purple", "white":
             state.ledTint = LEDTint(rawValue: screen) ?? .yellow
         case "still":
             state.design.g.still = 1
