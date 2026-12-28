@@ -2,6 +2,9 @@ name: Native Swift check
 
 # Only for the native-swift branch: builds, tests, takes simulator screenshots and builds the unsigned IPA.
 # It never touches the latest-build release.
+# A commit message with [build-only] stops after compiling the app and the tests, which costs fewer minutes.
+# The screenshots are also written into the log as small JPEGs, and with [ipa-in-log] the IPA as well,
+# for places that can read the log but not the artifacts.
 on:
   push:
     branches: [native-swift]
@@ -21,17 +24,15 @@ jobs:
       PROJECT: LEDFunctionLab.xcodeproj
       SCHEME: LEDFunctionLab
       DD: build/DerivedData
+      BUILD_ONLY: ${{ contains(github.event.head_commit.message, '[build-only]') }}
+      IPA_IN_LOG: ${{ contains(github.event.head_commit.message, '[ipa-in-log]') }}
     steps:
       - uses: actions/checkout@v6
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
       - name: Tools and simulators
         run: |
           mkdir -p build/logs build/shots
-          sw_vers
           xcodebuild -version
-          ls /Applications | grep -i xcode || true
-          xcrun simctl list devices available | tee build/logs/simulators.txt
+          xcrun simctl list devices available > build/logs/simulators.txt
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json, subprocess
           data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
@@ -53,41 +54,69 @@ jobs:
           print("PAD=" + pick(["iPad (A16)", "iPad Air 11-inch (M4)", "iPad Air 11-inch (M3)", "iPad mini (A17 Pro)"]))
           PY
       - name: Start the simulators
+        if: env.BUILD_ONLY != 'true'
         run: |
           for id in "$PHONE" "$SMALL" "$PAD"; do
-            [ -n "$id" ] && xcrun simctl boot "$id" || true
+            [ -n "$id" ] && (nohup xcrun simctl boot "$id" >/dev/null 2>&1 &)
           done
       - name: Generate the project
-        run: xcodegen generate
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
       - name: Build the app for the simulator
         id: app
         continue-on-error: true
         run: |
           set -o pipefail
           xcodebuild build -quiet -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
-            -destination "id=$PHONE" -derivedDataPath "$DD" 2>&1 | tee build/logs/app-build.log
-      - name: Run the unit tests
-        id: tests
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$DD" 2>&1 | tee build/logs/app-build.log
+      - name: Build the unit tests
+        id: testbuild
         continue-on-error: true
         run: |
           set -o pipefail
-          xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination "id=$PHONE" -derivedDataPath "$DD" \
-            2>&1 | tee build/logs/tests.log | grep -E "GOLDEN|error:|failed|passed \(|Executed|\*\* TEST|warning: unre" || true
-          grep -q "\*\* TEST SUCCEEDED \*\*" build/logs/tests.log
+          xcodebuild build-for-testing -quiet -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$DD" 2>&1 | tee build/logs/tests-build.log
+      - name: Run the unit tests
+        id: tests
+        if: env.BUILD_ONLY != 'true' && steps.testbuild.outcome == 'success'
+        continue-on-error: true
+        run: |
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -destination "id=$PHONE" \
+            -derivedDataPath "$DD" > build/logs/tests.log 2>&1 || true
+          grep -E "GOLDEN|error:|: error|failed|Executed|\*\* TEST" build/logs/tests.log | cut -c1-900 | head -150 || true
+          grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" build/logs/tests.log
       - name: Take screenshots
-        if: steps.app.outcome == 'success'
-        run: bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$SMALL" "$PAD"
+        if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
+        run: |
+          bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$SMALL" "$PAD"
+          cd build/shots
+          for f in *.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 1000 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
+            echo "SHOT-BEGIN ${f%.png}"
+            base64 -b 120 -i "/tmp/${f%.png}.jpg"
+            echo "SHOT-END"
+          done
       - name: Build the unsigned IPA
         id: ipa
-        if: steps.app.outcome == 'success'
+        if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
         continue-on-error: true
         run: |
           # The build script starts with an empty build folder, so the logs and screenshots step aside.
           mv build/logs /tmp/logs && mv build/shots /tmp/shots
           status=0
           bash scripts/build_ipa.sh > /tmp/logs/ipa-build.log 2>&1 || status=$?
-          tail -n 40 /tmp/logs/ipa-build.log
+          tail -n 40 /tmp/logs/ipa-build.log | cut -c1-900
           mkdir -p build && mv /tmp/logs build/logs && mv /tmp/shots build/shots
+          if [ "$IPA_IN_LOG" = true ] && [ -f build/LEDFunctionLab-unsigned.ipa ]; then
+            ls -l build/LEDFunctionLab-unsigned.ipa
+            shasum -a 256 build/LEDFunctionLab-unsigned.ipa
+            echo "IPA-BEGIN"
+            base64 -b 120 -i build/LEDFunctionLab-unsigned.ipa
+            echo "IPA-END"
+          fi
           exit $status
       - uses: actions/upload-artifact@v6
         if: always()
@@ -95,18 +124,20 @@ jobs:
           name: logs
           path: build/logs
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && env.BUILD_ONLY != 'true'
         with:
           name: screenshots
           path: build/shots
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && env.BUILD_ONLY != 'true'
         with:
           name: LEDFunctionLab-unsigned
           path: build/LEDFunctionLab-unsigned.ipa
           if-no-files-found: ignore
       - name: Result
         run: |
-          echo "app: ${{ steps.app.outcome }}, tests: ${{ steps.tests.outcome }}, ipa: ${{ steps.ipa.outcome }}"
-          [ "${{ steps.app.outcome }}" = success ] && [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.ipa.outcome }}" = success ]
+          echo "app: ${{ steps.app.outcome }}, test build: ${{ steps.testbuild.outcome }}, tests: ${{ steps.tests.outcome }}, ipa: ${{ steps.ipa.outcome }}"
+          [ "${{ steps.app.outcome }}" = success ] && [ "${{ steps.testbuild.outcome }}" = success ] || exit 1
+          [ "$BUILD_ONLY" = true ] && exit 0
+          [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.ipa.outcome }}" = success ]
