@@ -25,7 +25,7 @@ enum Demo {
             state.design = layered
         case "text", "adjustText", "fonts", "presetsText":
             state.design.kind = .text
-            state.design.x.text = "Grüße aus Hamburg ♥"
+            state.design.x.text = "Hello ♥"
         case "textTwo":
             state.design.kind = .text
             state.design.x = Presets.texts[2].design.x.with(text: "LED LAB HELLO")

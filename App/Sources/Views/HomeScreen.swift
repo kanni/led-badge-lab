@@ -66,7 +66,7 @@ struct HomeScreen: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("What to Make", selection: Binding(get: { model.design.kind }, set: { model.setKind($0) })) {
-                    Text("Patterns").tag(DesignKind.pattern)
+                    Text("Pattern").tag(DesignKind.pattern)
                     Text("3D").tag(DesignKind.solid)
                     Text("Text").tag(DesignKind.text)
                 }

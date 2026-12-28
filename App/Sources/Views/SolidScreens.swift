@@ -187,7 +187,7 @@ struct BackgroundScreen: View {
                     SolidSliders(model: model, controls: [SolidSettings.backgroundAmount])
                 }
             } footer: {
-                Text("“My pattern” is the design you have open under Patterns. The LEDs around the shape stay dark.")
+                Text("“My pattern” is the design you have open under Pattern. The LEDs around the shape stay dark.")
             }
         }
         .navigationTitle("Background")
