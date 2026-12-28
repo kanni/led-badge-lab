@@ -9,6 +9,8 @@ final class SendController {
     enum Phase: Equatable {
         case idle
         case working
+        /// The badge shows the preview as it plays.
+        case live
         case done
         case failed
     }
@@ -18,16 +20,21 @@ final class SendController {
     /// 0 to 1 once packets are on their way, nil before that.
     private(set) var progress: Double?
     private(set) var canOpenSettings = false
+    /// True while `working` or `live` is about live mode and not about sending a design.
+    private(set) var isForLive = false
     /// Counts up so that the screen can give a haptic tap for each outcome.
     private(set) var successes = 0
     private(set) var failures = 0
 
     let sender = BadgeSender()
     @ObservationIgnored var onSuccess: (() -> Void)?
+    /// Called with true when live mode starts and with false when it ends.
+    @ObservationIgnored var onLiveChange: ((Bool) -> Void)?
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var observer: NSObjectProtocol?
 
     var isSending: Bool { phase == .working }
+    var isLive: Bool { phase == .live }
 
     init() {
         sender.onEvent = { [weak self] event in
@@ -52,11 +59,32 @@ final class SendController {
             return
         }
         phase = .working
+        isForLive = false
         message = "Looking for your badge."
         progress = nil
         canOpenSettings = false
         UIApplication.shared.isIdleTimerDisabled = true // Keep the screen on while sending.
         _ = sender.start(bytes, careful: careful)
+    }
+
+    /// Connects to the badge and keeps the connection, so that `showLive` can send frames.
+    func startLive() {
+        guard !sender.isBusy else { return }
+        phase = .working
+        isForLive = true
+        message = "Looking for your badge."
+        progress = nil
+        canOpenSettings = false
+        UIApplication.shared.isIdleTimerDisabled = true // Live mode only runs while the app is open.
+        _ = sender.startLive()
+    }
+
+    func stopLive() {
+        sender.stopLive()
+    }
+
+    func showLive(_ frame: Frame) {
+        sender.showLive(frame)
     }
 
     func fail(_ text: String) {
@@ -93,6 +121,16 @@ final class SendController {
             if text.hasPrefix("Sending "), let percent = Int(text.dropFirst(8).dropLast()) {
                 progress = Double(percent) / 100
             }
+        case .live:
+            phase = .live
+            message = ""
+            progress = nil
+            onLiveChange?(true)
+        case .liveEnded:
+            ended()
+            phase = .idle
+            message = ""
+            progress = nil
         case .done(let text):
             ended()
             phase = .done
@@ -111,6 +149,10 @@ final class SendController {
     }
 
     private func ended() {
+        if isForLive {
+            isForLive = false
+            onLiveChange?(false)
+        }
         UIApplication.shared.isIdleTimerDisabled = false
         endBackgroundTask()
     }
@@ -129,6 +171,16 @@ final class SendController {
 
     private func appDidEnterBackground() {
         guard sender.isBusy else { return }
+        if isForLive {
+            // Time to tell the badge that live mode is over, so that it does not keep the last frame.
+            if sender.isUsingBadge && backgroundTask == .invalid {
+                backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "End live mode") { [weak self] in
+                    self?.endBackgroundTask()
+                }
+            }
+            sender.stopLive()
+            return
+        }
         guard sender.isUsingBadge else {
             sender.stopForBackground()
             return

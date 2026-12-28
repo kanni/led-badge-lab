@@ -3,6 +3,7 @@ import CoreBluetooth
 import Foundation
 
 /// Finds the badge, connects, and writes one finished data stream to it.
+/// In live mode it keeps the connection open instead and sends frame after frame.
 ///
 /// Everything here runs on the main thread: the central manager is created with the main
 /// queue, the timers use the main queue, and the web bridge calls in from the main thread.
@@ -29,12 +30,21 @@ final class BadgeSender: NSObject, ObservableObject {
 
     static let serviceID = CBUUID(string: "FEE0")
     static let characteristicID = CBUUID(string: "FEE1")
+    /// The second service of the open firmware, which has the live mode.
+    static let liveServiceID = CBUUID(string: "F055")
+    static let liveCharacteristicID = CBUUID(string: "F057")
+    /// Wait after the command that ends live mode before hanging up.
+    static let liveStopDelay: TimeInterval = 0.3
 
     // MARK: Types
 
     enum Event {
         case status(String)
         case done(String)
+        /// The badge now shows the frames it is given.
+        case live
+        /// Live mode ended because the app asked for it.
+        case liveEnded
         case failed(code: String, message: String)
     }
 
@@ -54,6 +64,7 @@ final class BadgeSender: NSObject, ObservableObject {
 
     private enum Phase {
         case idle, waitingForBluetooth, scanning, choosing, connecting, discovering, writing, finishing
+        case streaming, leavingLive
     }
 
     // MARK: State
@@ -80,6 +91,15 @@ final class BadgeSender: NSObject, ObservableObject {
     private var packetGap: TimeInterval = 0
     private var retries = 0
 
+    /// True from `startLive` until the end, also while still looking for the badge.
+    private(set) var isLive = false
+    /// Commands that must all arrive, in order.
+    private var liveCommands: [Data] = []
+    /// The newest frame that has not gone out. An older one that is still waiting is dropped.
+    private var liveFrame: Data?
+    private var lastLiveFrame: Data?
+    private var liveWrites = 0
+
     /// The badge that last took a whole pattern. It is used at once when it shows up again.
     private var lastBadge: String? {
         get { UserDefaults.standard.string(forKey: "lastBadge") }
@@ -94,7 +114,7 @@ final class BadgeSender: NSObject, ObservableObject {
     /// True once a badge is in use. Before that, there is nothing worth finishing in the background.
     var isUsingBadge: Bool {
         switch phase {
-        case .connecting, .discovering, .writing, .finishing: return true
+        case .connecting, .discovering, .writing, .finishing, .streaming, .leavingLive: return true
         case .idle, .waitingForBluetooth, .scanning, .choosing: return false
         }
     }
@@ -112,10 +132,30 @@ final class BadgeSender: NSObject, ObservableObject {
         packets = BadgePacket.packets(from: bytes)
         nextPacket = 0
         packetGap = careful ? Self.carefulGap : 0
+        lastPercent = -1
+        openBluetooth()
+        return true
+    }
+
+    /// Connects for live mode. `live` comes once the badge is ready for `showLive`.
+    /// Returns false, and changes nothing, if the sender is already busy.
+    func startLive() -> Bool {
+        guard phase == .idle else { return false }
+        phase = .waitingForBluetooth
+        isLive = true
+        packets = []
+        liveCommands = [LivePacket.start]
+        liveFrame = nil
+        lastLiveFrame = nil
+        liveWrites = 0
+        openBluetooth()
+        return true
+    }
+
+    private func openBluetooth() {
         retries = 0
         awaitingConfirmation = false
         awaitingRoom = false
-        lastPercent = -1
         candidates = []
 
         // The first start shows the iOS permission question, so allow time to answer it.
@@ -133,11 +173,41 @@ final class BadgeSender: NSObject, ObservableObject {
                 options: [CBCentralManagerOptionShowPowerAlertKey: false]
             )
         }
-        return true
+    }
+
+    /// Shows a frame on the badge. Does nothing unless live mode is running.
+    func showLive(_ frame: Frame) {
+        guard phase == .streaming else { return }
+        let data = LivePacket.frame(frame)
+        guard data != lastLiveFrame else { return }
+        lastLiveFrame = data
+        liveFrame = data
+        pumpLive()
+    }
+
+    /// Ends live mode, or the search for a badge that was meant for it.
+    func stopLive() {
+        guard isLive, phase != .idle, phase != .leavingLive else { return }
+        guard phase == .streaming else {
+            end(with: .liveEnded)
+            return
+        }
+        phase = .leavingLive
+        liveFrame = nil
+        liveCommands.append(LivePacket.stop)
+        // The badge also leaves live mode by itself when the connection ends.
+        setStageTimer(2) { sender in
+            sender.end(with: .liveEnded)
+        }
+        pumpLive()
     }
 
     func cancel() {
         guard phase != .idle else { return }
+        if isLive {
+            stopLive()
+            return
+        }
         if phase == .finishing {
             succeed("All packets sent.")
             return
@@ -150,6 +220,10 @@ final class BadgeSender: NSObject, ObservableObject {
 
     func stopForBackground() {
         guard phase != .idle else { return }
+        if isLive {
+            stopLive()
+            return
+        }
         if phase == .finishing {
             succeed("All packets sent.")
             return
@@ -266,6 +340,53 @@ final class BadgeSender: NSObject, ObservableObject {
         central.connect(target, options: nil)
     }
 
+    // MARK: Live mode
+
+    private func pumpLive() {
+        guard phase == .streaming || phase == .leavingLive, !awaitingConfirmation,
+              let peripheral = peripheral, let characteristic = characteristic else { return }
+        let isCommand = !liveCommands.isEmpty
+        guard let next = liveCommands.first ?? (phase == .streaming ? liveFrame : nil) else {
+            if phase == .leavingLive {
+                stageTimer?.cancel()
+                setStepTimer(Self.liveStopDelay) { sender in
+                    sender.end(with: .liveEnded)
+                }
+            }
+            return
+        }
+        if writeType == .withoutResponse {
+            // iOS can report "no room" before the very first write, so that one is always tried.
+            if liveWrites > 0 && !peripheral.canSendWriteWithoutResponse {
+                awaitingRoom = true
+                return // Continues in peripheralIsReady.
+            }
+        } else {
+            awaitingConfirmation = true // Continues in didWriteValueFor.
+        }
+        if isCommand { liveCommands.removeFirst() } else { liveFrame = nil }
+        liveWrites += 1
+        peripheral.writeValue(next, for: characteristic, type: writeType)
+        if writeType == .withoutResponse { pumpLive() }
+    }
+
+    private func liveWriteConfirmed(_ error: Error?) {
+        guard awaitingConfirmation else { return }
+        awaitingConfirmation = false
+        if let error = error {
+            if (error as NSError).domain != CBATTErrorDomain {
+                connectionLost()
+                return
+            }
+            if liveWrites == 1 {
+                fail("refused", "The badge refused live mode. Put it back in Bluetooth mode and try again.")
+                return
+            }
+            // A frame that the badge did not take is not sent again. The next one replaces it.
+        }
+        pumpLive()
+    }
+
     private func failNotABadge() {
         fail("notabadge", "This device does not accept badge patterns. Nothing was sent.")
     }
@@ -335,6 +456,10 @@ final class BadgeSender: NSObject, ObservableObject {
             succeed("All packets sent. The badge hung up before confirming the last one, so check that it shows the pattern.")
         case .writing, .discovering:
             fail("disconnected", "The connection to the badge was lost. Put it back in Bluetooth mode and try again.")
+        case .streaming:
+            fail("disconnected", "The connection to the badge was lost, so live mode ended.")
+        case .leavingLive:
+            end(with: .liveEnded)
         case .connecting, .idle, .waitingForBluetooth, .scanning, .choosing:
             break // A late message from an earlier connection. Connecting has its own timeout.
         }
@@ -367,6 +492,10 @@ final class BadgeSender: NSObject, ObservableObject {
         peripheral = nil
         characteristic = nil
         packets = []
+        isLive = false
+        liveCommands = []
+        liveFrame = nil
+        lastLiveFrame = nil
         awaitingConfirmation = false
         awaitingRoom = false
         isChoosing = false
@@ -423,7 +552,7 @@ extension BadgeSender: CBCentralManagerDelegate {
         setStageTimer(Self.discoveryTimeout) { sender in
             sender.fail("timeout", "The badge connected but did not answer. Put it back in Bluetooth mode and try again.")
         }
-        peripheral.discoverServices([Self.serviceID])
+        peripheral.discoverServices([isLive ? Self.liveServiceID : Self.serviceID])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
@@ -442,18 +571,44 @@ extension BadgeSender: CBCentralManagerDelegate {
 extension BadgeSender: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard phase == .discovering, peripheral.identifier == self.peripheral?.identifier else { return }
-        guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceID }) else {
-            failNotABadge()
+        let wanted = isLive ? Self.liveServiceID : Self.serviceID
+        guard let service = peripheral.services?.first(where: { $0.uuid == wanted }) else {
+            if isLive {
+                fail("nolive", "This badge has no live mode. Live mode needs the open firmware on the badge.")
+            } else {
+                failNotABadge()
+            }
             return
         }
-        peripheral.discoverCharacteristics([Self.characteristicID], for: service)
+        peripheral.discoverCharacteristics([isLive ? Self.liveCharacteristicID : Self.characteristicID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard phase == .discovering, characteristic == nil,
               peripheral.identifier == self.peripheral?.identifier else { return }
-        guard let found = service.characteristics?.first(where: { $0.uuid == Self.characteristicID }) else {
+        let wanted = isLive ? Self.liveCharacteristicID : Self.characteristicID
+        guard let found = service.characteristics?.first(where: { $0.uuid == wanted }) else {
             failNotABadge()
+            return
+        }
+        if isLive {
+            // Without confirmation is faster, but only if a whole frame fits in one packet.
+            // With confirmation, iOS splits a frame that is too long by itself.
+            let fits = peripheral.maximumWriteValueLength(for: .withoutResponse) >= LivePacket.frameSize
+            if found.properties.contains(.writeWithoutResponse) && fits {
+                writeType = .withoutResponse
+            } else if found.properties.contains(.write) {
+                writeType = .withResponse
+            } else {
+                failNotABadge()
+                return
+            }
+            characteristic = found
+            phase = .streaming
+            stageTimer?.cancel()
+            lastBadge = peripheral.identifier.uuidString
+            onEvent?(.live)
+            pumpLive()
             return
         }
         if found.properties.contains(.write) {
@@ -471,6 +626,10 @@ extension BadgeSender: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        if phase == .streaming || phase == .leavingLive {
+            if peripheral.identifier == self.peripheral?.identifier { liveWriteConfirmed(error) }
+            return
+        }
         guard phase == .writing, awaitingConfirmation,
               peripheral.identifier == self.peripheral?.identifier else { return }
         guard let error = error else {
@@ -495,6 +654,13 @@ extension BadgeSender: CBPeripheralDelegate {
     }
 
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        if phase == .streaming || phase == .leavingLive {
+            if awaitingRoom, peripheral.identifier == self.peripheral?.identifier {
+                awaitingRoom = false
+                pumpLive()
+            }
+            return
+        }
         guard phase == .writing, awaitingRoom,
               peripheral.identifier == self.peripheral?.identifier else { return }
         awaitingRoom = false

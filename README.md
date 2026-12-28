@@ -110,6 +110,15 @@ If no badge is found, press the top button again, hold the badge close, and clos
 
 The **More** menu also keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
 
+## Live mode
+
+With **Live**, next to **Send to Badge**, the badge shows the preview while you change the design. Nothing is stored: when you tap **Stop**, close the app or walk away, the badge goes back to what it showed before.
+
+Live mode needs a badge with the firmware from [led-badge-firmware](https://github.com/kanni/led-badge-firmware), which replaces the badge's original firmware for good. A badge with the original firmware answers "This badge has no live mode."
+
+1. On the badge, choose **BT-PAIRING** in the menu, so that it shows the Bluetooth symbol.
+2. Tap **Live** and keep the app open.
+
 ## Build it yourself
 
 **On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
@@ -122,7 +131,7 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 - `Tests` compares it with golden data in `Tests/Fixtures`, which was exported from the web version's JavaScript: every frame of every preset, 300 further designs, formulas, and the bytes sent to the badge. Run the tests with **Product > Test** in Xcode.
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `design/icons` holds the programs that draw the app icons, and `scripts/install_icons.py` puts the finished pictures into the app.
-- `App/Sources/Bluetooth` finds the badge and sends the data.
+- `App/Sources/Bluetooth` finds the badge and sends the data. Live mode writes a 2 byte command and then 89 byte frames to characteristic `F057` of service `F055`.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
 

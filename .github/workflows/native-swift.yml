@@ -1,12 +1,12 @@
 name: Native Swift check
 
-# Only for the native-swift branch: builds, tests, takes simulator screenshots and builds the unsigned IPA.
+# For the native-swift branch and the branch that adds live mode: builds, tests, takes simulator screenshots and builds the unsigned IPA.
 # It never touches the latest-build release.
 # A commit message with [build-only] stops after compiling the app and the tests, which costs fewer minutes.
 # The IPA and the screenshots also go to one prerelease, native-swift-preview, where a phone can download them.
 on:
   push:
-    branches: [native-swift]
+    branches: [native-swift, claude/lucid-albattani-129xhr]
 
 concurrency:
   group: native-swift
@@ -105,7 +105,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag=native-swift-preview
-          notes="Preview of the native Swift app from the native-swift branch, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
+          notes="Preview of the native Swift app from the ${GITHUB_REF_NAME} branch, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Native Swift preview" --notes "$notes"
           if ls build/shots/*.png >/dev/null 2>&1; then
             (cd build/shots && zip -q /tmp/screenshots.zip *.png)

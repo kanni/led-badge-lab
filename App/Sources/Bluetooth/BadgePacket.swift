@@ -36,3 +36,23 @@ enum BadgePacket {
         }
     }
 }
+
+/// Live mode of the open firmware: the badge shows each frame as soon as it arrives and stores nothing.
+enum LivePacket {
+    static let start = Data([0x02, 0x00])
+    static let stop = Data([0x02, 0x01])
+    /// The command byte and two bytes for each column.
+    static let frameSize = 1 + 2 * Badge.width
+
+    /// One frame: each column as two bytes, low byte first. Bit 0 is the top LED.
+    static func frame(_ frame: Frame) -> Data {
+        var bytes: [UInt8] = [0x03]
+        bytes.reserveCapacity(frameSize)
+        for x in 0..<Badge.width {
+            let column = x < frame.count ? frame[x] & 0x07FF : 0
+            bytes.append(UInt8(column & 0xFF))
+            bytes.append(UInt8(column >> 8))
+        }
+        return Data(bytes)
+    }
+}

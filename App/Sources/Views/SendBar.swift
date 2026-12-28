@@ -11,15 +11,32 @@ struct SendBar: View {
     var body: some View {
         let send = model.send
         VStack(alignment: .leading, spacing: 8) {
-            if send.isSending {
+            if send.isLive {
+                HStack(spacing: 12) {
+                    Label("Live: the badge shows this preview.", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Stop") { send.stopLive() }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Stop Live Mode")
+                }
+                .frame(minHeight: 50)
+            } else if send.isSending {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(send.message)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        ProgressView(value: send.progress ?? 0)
-                            .accessibilityLabel("Sending")
+                        if send.isForLive {
+                            ProgressView()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityLabel("Connecting")
+                        } else {
+                            ProgressView(value: send.progress ?? 0)
+                                .accessibilityLabel("Sending")
+                        }
                     }
                     Button("Cancel", role: .cancel) { send.cancel() }
                         .buttonStyle(.bordered)
@@ -27,16 +44,30 @@ struct SendBar: View {
                 .frame(minHeight: 50)
             } else {
                 status
-                Button {
-                    model.sendToBadge()
-                } label: {
-                    Text("Send to Badge")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    Button {
+                        model.sendToBadge()
+                    } label: {
+                        Text("Send to Badge")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityHint("Press the badge’s top button first so it shows the Bluetooth symbol. Sending replaces the messages on the badge.")
+                    Button {
+                        model.startLive()
+                    } label: {
+                        if dynamicTypeSize.isAccessibilitySize {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                        } else {
+                            Label("Live", systemImage: "dot.radiowaves.left.and.right")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Live Mode")
+                    .accessibilityHint("Shows the preview on the badge while you change it, and stores nothing. Needs the open firmware on the badge.")
                 }
-                .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .accessibilityHint("Press the badge’s top button first so it shows the Bluetooth symbol. Sending replaces the messages on the badge.")
             }
         }
         .padding(.horizontal)

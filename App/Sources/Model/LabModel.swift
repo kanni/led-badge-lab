@@ -70,6 +70,7 @@ final class LabModel {
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let worker = FrameWorker()
     @ObservationIgnored private var saveTask: DispatchWorkItem?
+    @ObservationIgnored private var liveTimer: Timer?
     @ObservationIgnored private var migration: WebMigration?
     @ObservationIgnored private var hasEdited = false
     @ObservationIgnored private var undoObservers: [NSObjectProtocol] = []
@@ -113,6 +114,9 @@ final class LabModel {
             guard let self = self, !self.hasSent else { return }
             self.hasSent = true
             self.scheduleSave()
+        }
+        send.onLiveChange = { [weak self] isLive in
+            self?.setLiveTimer(isLive)
         }
         if migrates && WebMigration.isNeeded {
             startMigration(replaceDesign: !foundFile)
@@ -505,6 +509,34 @@ final class LabModel {
         } catch {
             send.fail("The badge data is not valid, so nothing was sent.")
         }
+    }
+
+    // MARK: Live mode
+
+    /// Frames a second that are offered to the badge. Only frames that differ from the last one are sent.
+    static let liveRate = 30.0
+
+    func startLive() {
+        guard !send.isSending, !send.isLive else { return }
+        send.startLive()
+    }
+
+    private func setLiveTimer(_ runs: Bool) {
+        liveTimer?.invalidate()
+        liveTimer = nil
+        guard runs else { return }
+        let timer = Timer(timeInterval: 1 / Self.liveRate, repeats: true) { [weak self] _ in
+            self?.sendLiveFrame()
+        }
+        // The common modes, so that the badge keeps up while a slider is dragged.
+        RunLoop.main.add(timer, forMode: .common)
+        liveTimer = timer
+        sendLiveFrame()
+    }
+
+    /// The badge shows what the preview shows, also when the preview is paused.
+    private func sendLiveFrame() {
+        if let frame = frame(at: Date()) { send.showLive(frame) }
     }
 
     // MARK: Saving
