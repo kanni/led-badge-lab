@@ -20,6 +20,7 @@ enum Route: Hashable {
 enum SheetKind: String, Identifiable {
     case presets
     case shapes
+    case fonts
     case designs
 
     var id: String { rawValue }
@@ -219,11 +220,25 @@ final class LabModel {
     var selectedPreset: Preset? { Presets.matching(design) }
 
     func choose(_ preset: Preset) {
-        commit(design.mixed(with: preset.design), key: nil, named: "Choose Preset")
+        var next = design.mixed(with: preset.design)
+        // Text presets are styles, so the text stays.
+        if next.isText { next.x.text = design.x.text }
+        commit(next, key: nil, named: "Choose Preset")
     }
 
     func setKind(_ kind: DesignKind) {
         edit(named: "Switch Mode") { $0.kind = kind }
+    }
+
+    func setText(_ text: String) {
+        edit("x.text", named: "Change Text") {
+            $0.x.text = TextSettings.tidy(text)
+            $0.x.n = ""
+        }
+    }
+
+    func setFont(_ key: String) {
+        edit(named: "Choose Font") { $0.x.font = key }
     }
 
     func setShape(_ key: String) {
@@ -376,8 +391,13 @@ final class LabModel {
 
     func keep() {
         var copy = design
-        // Only the half that shows is kept, as before. A 3D shape over "My pattern" needs both.
-        if copy.isSolid {
+        // Only the part that shows is kept, as before. A 3D shape over "My pattern" needs both.
+        if !copy.isText { copy.x = TextSettings() }
+        if copy.isText {
+            copy.ls = [Layer("wave")]
+            copy.g = PatternSettings()
+            copy.o = DesignCleaner.clean(nil).o
+        } else if copy.isSolid {
             if copy.o.bg != "mine" {
                 copy.ls = [Layer("wave")]
                 copy.g = PatternSettings()
@@ -394,7 +414,11 @@ final class LabModel {
 
     func open(_ item: KeptDesign) {
         let d = item.design
-        let next = d.isSolid && d.o.bg == "mine" ? d : design.mixed(with: d)
+        var next = design.mixed(with: d)
+        if d.isSolid && d.o.bg == "mine" {
+            next.ls = d.ls
+            next.g = d.g
+        }
         commit(next, key: nil, named: "Open Design")
     }
 

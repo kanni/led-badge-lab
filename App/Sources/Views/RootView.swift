@@ -48,6 +48,7 @@ struct RootView: View {
             switch kind {
             case .presets: PresetsSheet(model: model)
             case .shapes: ShapesSheet(model: model)
+            case .fonts: FontsSheet(model: model)
             case .designs: DesignsSheet(model: model)
             }
         }
@@ -89,7 +90,11 @@ struct RootView: View {
     private func destination(_ route: Route) -> some View {
         switch route {
         case .adjust:
-            if model.design.isSolid { SolidAdjustScreen(model: model) } else { PatternAdjustScreen(model: model) }
+            switch model.design.kind {
+            case .pattern: PatternAdjustScreen(model: model)
+            case .solid: SolidAdjustScreen(model: model)
+            case .text: TextAdjustScreen(model: model)
+            }
         case .advanced:
             if model.design.isSolid { SolidAdvancedScreen(model: model) } else { PatternAdvancedScreen(model: model) }
         case .layer(let index): LayerScreen(model: model, index: index)

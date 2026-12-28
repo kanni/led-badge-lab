@@ -5,7 +5,7 @@ struct Preset: Identifiable {
     let name: String
     let design: Design
 
-    var id: String { (design.isSolid ? "3d:" : "pattern:") + name }
+    var id: String { design.kind.rawValue + ":" + name }
 }
 
 enum Presets {
@@ -178,6 +178,38 @@ enum Presets {
         return list
     }()
 
+    /// Styles for text. The text inside is only for their picture: choosing one keeps the user's own text.
+    static let texts: [Preset] = [
+        text("Headline", "NEWS", "headline", .scroll),
+        text("Tiny ticker", "ticker text", "tiny", .scroll),
+        text("Two lines", "TWO LINES", "micro", .still) { $0.fit = .two },
+        text("Two line ticker", "TWO LINES THAT SCROLL", "tiny", .scroll) { $0.fit = .two },
+        text("Double height", "TALL", "tiny", .scroll) { $0.fit = .tall },
+        text("Stretched", "WIDE", "micro", .scroll) { $0.wide = true },
+        text("Poster", "HELLO", "poster", .scroll),
+        text("Poster words", "BIG", "poster", .words, speed: 3),
+        text("Typewriter", "Dear", "fixed6", .type, speed: 5),
+        text("Console", "$ run", "console", .type, speed: 5),
+        text("Arcade", "START", "arcade", .blink, speed: 4),
+        text("Rolling", "Next", "slab", .roll, speed: 5),
+        text("Wave", "wavy", "sansbold", .wave, speed: 6),
+        text("Name tag", "Name", "headline", .still),
+        text("Book", "Chapter", "serif", .words, speed: 3),
+        text("Postcard", "Ciao!", "italic", .scroll)
+    ]
+
+    private static func text(_ name: String, _ sample: String, _ font: String, _ move: TextMove, speed: Int = 7,
+                             _ change: (inout TextSettings) -> Void = { _ in }) -> Preset {
+        var design = Design()
+        design.kind = .text
+        design.x.text = sample
+        design.x.font = font
+        design.x.move = move
+        design.x.speed = speed
+        change(&design.x)
+        return Preset(name: name, design: design)
+    }
+
     private static let patternsByName: [String: Preset] = Dictionary(uniqueKeysWithValues: patterns.map { ($0.name, $0) })
 
     static func pattern(named name: String) -> Preset? {
@@ -185,7 +217,11 @@ enum Presets {
     }
 
     static func all(for kind: DesignKind) -> [Preset] {
-        kind == .solid ? solids : patterns
+        switch kind {
+        case .pattern: return patterns
+        case .solid: return solids
+        case .text: return texts
+        }
     }
 
     /// What the app shows on its first start: the Vortex pattern, with the cube waiting under 3D.
@@ -197,6 +233,12 @@ enum Presets {
 
     /// The preset that looks the same as this design, if there is one.
     static func matching(_ design: Design) -> Preset? {
-        all(for: design.kind).first { $0.design.sameLook(as: design) }
+        guard design.isText else { return all(for: design.kind).first { $0.design.sameLook(as: design) } }
+        // A text preset is a style, whatever the text says.
+        return texts.first { preset in
+            var styled = preset.design
+            styled.x.text = design.x.text
+            return styled.sameLook(as: design)
+        }
     }
 }

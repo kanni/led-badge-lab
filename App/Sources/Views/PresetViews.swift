@@ -133,7 +133,7 @@ struct PresetsSheet: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(model.design.isSolid ? "3D Presets" : "Pattern Presets")
+            .navigationTitle(model.design.isText ? "Text Styles" : model.design.isSolid ? "3D Presets" : "Pattern Presets")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic))
             .toolbar {

@@ -63,10 +63,11 @@ enum DesignCleaner {
     static func clean(_ raw: Any?) -> Design {
         let s = raw as? [String: Any] ?? [:]
         var design = Design()
-        design.kind = (s["kind"] as? String) == "3d" ? .solid : .pattern
+        design.kind = (s["kind"] as? String).flatMap(DesignKind.init(rawValue:)) ?? .pattern
         design.g = settings(s["g"] as? [String: Any] ?? [:])
         design.ls = layers(s["ls"])
         design.o = solid(s["o"])
+        design.x = text(s["x"])
         return design
     }
 
@@ -86,6 +87,21 @@ enum DesignCleaner {
         g.row = int(i["row"], Badge.height, 5)
         g.n = word(i["n"])
         return g
+    }
+
+    private static func text(_ raw: Any?) -> TextSettings {
+        var x = TextSettings()
+        guard let e = raw as? [String: Any] else { return x }
+        if let text = e["text"] as? String { x.text = TextSettings.tidy(text) }
+        if let font = e["font"] as? String, PixelFont.byKey[font] != nil { x.font = font }
+        x.fit = (e["fit"] as? String).flatMap(TextFit.init(rawValue:)) ?? x.fit
+        x.move = (e["move"] as? String).flatMap(TextMove.init(rawValue:)) ?? x.move
+        x.wide = isTrue(e["wide"])
+        x.gap = whole(num(e["gap"], TextSettings.gaps))
+        x.speed = whole(num(e["speed"], 1, 8, Double(x.speed)))
+        x.inv = isTrue(e["inv"])
+        x.n = word(e["n"])
+        return x
     }
 
     private static func layers(_ raw: Any?) -> [Layer] {

@@ -3,52 +3,116 @@ import Foundation
 enum DesignKind: String, Codable {
     case pattern
     case solid = "3d"
+    case text
 }
 
-/// What the user is working on. It always holds a pattern and a 3D shape; `kind` says which one shows.
-struct Design: Codable, Equatable {
+/// What the user is working on. It always holds a pattern, a 3D shape and a text; `kind` says which one shows.
+struct Design: Encodable, Equatable {
     var kind = DesignKind.pattern
     var ls: [Layer] = [Layer("wave")]
     var g = PatternSettings()
     var o = SolidSettings()
+    var x = TextSettings()
 
     var isSolid: Bool { kind == .solid }
 
-    // The values that both kinds have.
+    var isText: Bool { kind == .text }
+
+    // The values that every kind has.
     var name: String {
-        get { isSolid ? o.n : g.n }
-        set { if isSolid { o.n = newValue } else { g.n = newValue } }
+        get {
+            switch kind {
+            case .pattern: return g.n
+            case .solid: return o.n
+            case .text: return x.n.isEmpty ? x.title : x.n
+            }
+        }
+        set {
+            switch kind {
+            case .pattern: g.n = newValue
+            case .solid: o.n = newValue
+            case .text: x.n = newValue
+            }
+        }
     }
+    /// For text it follows from what is written and how it moves, so it can not be set.
     var frameCount: Int {
-        get { isSolid ? o.N : g.N }
-        set { if isSolid { o.N = newValue } else { g.N = newValue } }
+        get {
+            switch kind {
+            case .pattern: return g.N
+            case .solid: return o.N
+            case .text: return max(TextPlan.of(x).frames.count, 1)
+            }
+        }
+        set {
+            switch kind {
+            case .pattern: g.N = newValue
+            case .solid: o.N = newValue
+            case .text: break
+            }
+        }
     }
     var speed: Int {
-        get { isSolid ? o.speed : g.speed }
-        set { if isSolid { o.speed = newValue } else { g.speed = newValue } }
+        get {
+            switch kind {
+            case .pattern: return g.speed
+            case .solid: return o.speed
+            case .text: return x.speed
+            }
+        }
+        set {
+            switch kind {
+            case .pattern: g.speed = newValue
+            case .solid: o.speed = newValue
+            case .text: x.speed = newValue
+            }
+        }
     }
+    /// The moment a still image shows. Still text has only one.
     var moment: Double {
-        get { isSolid ? o.at : g.at }
-        set { if isSolid { o.at = newValue } else { g.at = newValue } }
+        get { isText ? 0 : isSolid ? o.at : g.at }
+        set {
+            switch kind {
+            case .pattern: g.at = newValue
+            case .solid: o.at = newValue
+            case .text: break
+            }
+        }
     }
     var isStill: Bool {
-        get { (isSolid ? o.still : g.still) != 0 }
-        set { if isSolid { o.still = newValue ? 1 : 0 } else { g.still = newValue ? 1 : 0 } }
+        get { isText ? x.move == .still : (isSolid ? o.still : g.still) != 0 }
+        set {
+            switch kind {
+            case .pattern: g.still = newValue ? 1 : 0
+            case .solid: o.still = newValue ? 1 : 0
+            case .text:
+                if newValue != (x.move == .still) { x.move = newValue ? .still : .scroll }
+            }
+        }
     }
     var isInverted: Bool {
-        get { isSolid ? o.inv : g.inv }
-        set { if isSolid { o.inv = newValue } else { g.inv = newValue } }
+        get { isText ? x.inv : isSolid ? o.inv : g.inv }
+        set {
+            switch kind {
+            case .pattern: g.inv = newValue
+            case .solid: o.inv = newValue
+            case .text: x.inv = newValue
+            }
+        }
     }
 
-    /// A design replaces its own half and leaves the other kind alone.
+    /// A design replaces its own part and leaves the other kinds alone.
     func mixed(with other: Design) -> Design {
         var result = self
         result.kind = other.kind
-        if other.isSolid {
+        switch other.kind {
+        case .solid:
             result.o = other.o
-        } else {
+        case .pattern:
             result.ls = other.ls
             result.g = other.g
+        case .text:
+            result.x = other.x
         }
         return result
     }
@@ -58,6 +122,12 @@ struct Design: Codable, Equatable {
         guard kind == other.kind else { return false }
         if isSolid {
             var a = o, b = other.o
+            a.n = ""
+            b.n = ""
+            return a == b
+        }
+        if isText {
+            var a = x, b = other.x
             a.n = ""
             b.n = ""
             return a == b
@@ -79,6 +149,22 @@ struct Design: Codable, Equatable {
     }
 }
 
+extension Design {
+    private enum CodingKeys: String, CodingKey {
+        case kind, ls, g, o, x
+    }
+
+    /// A text that was never touched is left out, so files without text stay as they were before there was any.
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(kind, forKey: .kind)
+        try values.encode(ls, forKey: .ls)
+        try values.encode(g, forKey: .g)
+        try values.encode(o, forKey: .o)
+        if isText || x != TextSettings() { try values.encode(x, forKey: .x) }
+    }
+}
+
 /// Turns a design into frames.
 struct FrameRenderer {
     private let design: Design
@@ -87,7 +173,10 @@ struct FrameRenderer {
 
     init(_ design: Design) {
         self.design = design
-        if design.isSolid {
+        if design.isText {
+            signal = nil
+            settings = design.g
+        } else if design.isSolid {
             if let backdrop = FrameRenderer.backdrop(of: design) {
                 signal = PatternSignal(layers: backdrop.layers, settings: backdrop.settings)
                 settings = backdrop.settings
@@ -120,6 +209,10 @@ struct FrameRenderer {
     }
 
     func frame(at t: Double) -> Frame {
+        if design.isText {
+            let all = TextPlan.of(design.x).frames
+            return all[min(max(Int((t * Double(all.count) + 1e-6).rounded(.down)), 0), all.count - 1)]
+        }
         guard design.isSolid else {
             return PatternRender.frame(signal!, settings, at: t)
         }
@@ -145,6 +238,7 @@ struct FrameRenderer {
 
     /// All frames of the design. Returns nil if `isCancelled` says so part way.
     func frames(isCancelled: () -> Bool = { false }) -> [Frame]? {
+        if design.isText { return TextPlan.of(design.x).frames }
         if design.isStill {
             return [frame(at: design.moment)]
         }

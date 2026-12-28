@@ -23,6 +23,12 @@ enum Demo {
             state.design = solid
         case "advanced", "layer", "scope", "output":
             state.design = layered
+        case "text", "adjustText", "fonts", "presetsText":
+            state.design.kind = .text
+            state.design.x.text = "Grüße aus Hamburg ♥"
+        case "textTwo":
+            state.design.kind = .text
+            state.design.x = Presets.texts[2].design.x.with(text: "LED LAB HELLO")
         case "designs-empty":
             state.kept = []
         case "still":
@@ -39,15 +45,16 @@ enum Demo {
         if arguments.contains("-demoPaused") { model.setPlaying(false) }
 
         switch screen {
-        case "adjust", "adjust3d": model.path = [.adjust]
+        case "adjust", "adjust3d", "adjustText": model.path = [.adjust]
         case "advanced", "advanced3d": model.path = [.advanced]
         case "layer": model.path = [.advanced, .layer(1)]
         case "scope": model.path = [.advanced, .scope]
         case "output": model.path = [.advanced, .output]
         case "movement": model.path = [.advanced, .movement]
         case "look": model.path = [.advanced, .look]
-        case "presets", "presets3d": model.sheet = .presets
+        case "presets", "presets3d", "presetsText": model.sheet = .presets
         case "shapes": model.sheet = .shapes
+        case "fonts": model.sheet = .fonts
         case "designs", "designs-empty": model.sheet = .designs
         case "sending": model.send.show(.working, "Sending 42%", progress: 0.42)
         case "done": model.send.show(.done, "All packets sent.")

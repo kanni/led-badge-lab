@@ -30,8 +30,24 @@ final class Thumbnails {
 
     /// A moment that shows the design well.
     static func picture(of design: Design) -> Frame {
+        // Scrolling text starts out of sight. This is when it has just come in.
+        if design.isText, let strip = TextPlan.of(design.x).strip {
+            let left = max(0, (Badge.width - strip.count) / 2)
+            return TextPlan.of(design.x).frames[Badge.width - left]
+        }
+        if design.isText && design.x.move == .type { return TextPlan.of(design.x).frames.last ?? [] }
         let t: Double = design.isStill ? design.moment : (design.isSolid ? 0.35 : 0.1)
         return FrameRenderer(design).frame(at: t)
+    }
+
+    /// The start of a text in one font, on one line.
+    static func fontDesign(_ font: PixelFont, text: String) -> Design {
+        var design = Design()
+        design.kind = .text
+        design.x.text = text
+        design.x.font = font.key
+        design.x.move = .still
+        return design
     }
 
     /// A shape on its own, turned a little so that it reads as a solid.

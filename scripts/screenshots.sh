@@ -32,7 +32,7 @@ look() { # device appearance text-size
 prepare "$phone"
 look "$phone" light large
 WAIT=8 shot "$phone" phone-home home
-for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty sending done denied still; do
+for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty sending done denied still text textTwo adjustText fonts presetsText; do
   shot "$phone" "phone-$screen" "$screen"
 done
 shot "$phone" phone-landscape-home3d home3d -demoLandscape

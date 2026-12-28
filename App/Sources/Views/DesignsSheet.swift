@@ -113,6 +113,14 @@ struct DesignsSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    private func kindText(_ d: Design) -> String {
+        switch d.kind {
+        case .pattern: return "Pattern, \(d.ls.count) layer\(d.ls.count > 1 ? "s" : "")"
+        case .solid: return "3D, \(d.o.solid.name)"
+        case .text: return "Text, \(d.x.pixelFont.name)"
+        }
+    }
+
     private func row(_ item: KeptDesign) -> some View {
         Button {
             model.open(item)
@@ -124,7 +132,7 @@ struct DesignsSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name.isEmpty ? "Design" : item.name)
                         .foregroundStyle(Color.primary)
-                    Text(item.design.isSolid ? "3D, \(item.design.o.solid.name)" : "Pattern, \(item.design.ls.count) layer\(item.design.ls.count > 1 ? "s" : "")")
+                    Text(kindText(item.design))
                         .font(.footnote)
                         .foregroundStyle(Color.secondary)
                 }

@@ -9,7 +9,7 @@ struct RenderResult {
     static func make(_ design: Design, isCancelled: () -> Bool = { false }) -> RenderResult? {
         let renderer = FrameRenderer(design)
         guard let frames = renderer.frames(isCancelled: isCancelled) else { return nil }
-        let loopEnd = design.isStill || design.isSolid ? nil : renderer.frame(at: 1)
+        let loopEnd = design.isStill || design.kind != .pattern ? nil : renderer.frame(at: 1)
         return RenderResult(design: design, frames: frames,
                             info: PreviewInfo.make(for: design, frames: frames, loopEnd: loopEnd))
     }

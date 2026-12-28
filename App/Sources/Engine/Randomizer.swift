@@ -38,7 +38,27 @@ struct Randomizer {
     }
 
     func surprise(_ current: Design) -> Design {
-        current.isSolid ? randomSolid(current) : randomPattern(current)
+        switch current.kind {
+        case .pattern: return randomPattern(current)
+        case .solid: return randomSolid(current)
+        case .text: return randomText(current)
+        }
+    }
+
+    /// Another font and movement for the same text.
+    private func randomText(_ current: Design) -> Design {
+        var result = current
+        for _ in 0..<30 {
+            result.x.font = pick(PixelFont.all).key
+            result.x.fit = pick(TextFit.allCases)
+            result.x.move = pick(TextMove.allCases)
+            result.x.wide = random() < 0.15
+            result.x.gap = 0
+            result.x.speed = result.x.move.startSpeed
+            let plan = TextPlan.of(result.x)
+            if !plan.isTooWide && !plan.isCut && plan.clippedRows < 2 && !result.sameLook(as: current) { break }
+        }
+        return result
     }
 
     private func randomSolid(_ current: Design) -> Design {
@@ -116,6 +136,7 @@ struct Randomizer {
 
     /// The same design with its angles, or its slider values, moved a little.
     func vary(_ original: Design) -> Design {
+        if original.isText { return randomText(original) }
         var result = original
         for _ in 0..<20 {
             result = original

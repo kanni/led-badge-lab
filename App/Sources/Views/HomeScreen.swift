@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// The first screen: choose a preset, then change the few things that matter most.
 struct HomeScreen: View {
     @Bindable var model: LabModel
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         Form {
@@ -12,7 +13,7 @@ struct HomeScreen: View {
                     .listRowInsets(EdgeInsets())
             } header: {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Presets")
+                    Text(model.design.isText ? "Styles" : "Presets")
                     Spacer()
                     Button("See All") { model.sheet = .presets }
                         .font(.subheadline)
@@ -20,38 +21,44 @@ struct HomeScreen: View {
                 }
             }
 
-            Section {
-                if model.design.isSolid {
-                    Button {
-                        model.sheet = .shapes
-                    } label: {
-                        LabeledContent {
-                            HStack(spacing: 6) {
-                                Text(model.design.o.solid.name)
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .imageScale(.small)
-                            }
-                            .foregroundStyle(Color.secondary)
+            if model.design.isText {
+                TextSections(model: model, isTyping: $isTyping)
+            } else {
+                Section {
+                    if model.design.isSolid {
+                        Button {
+                            model.sheet = .shapes
                         } label: {
-                            Text("Shape")
-                                .foregroundStyle(Color.primary)
+                            LabeledContent {
+                                HStack(spacing: 6) {
+                                    Text(model.design.o.solid.name)
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .imageScale(.small)
+                                }
+                                .foregroundStyle(Color.secondary)
+                            } label: {
+                                Text("Shape")
+                                    .foregroundStyle(Color.primary)
+                            }
                         }
+                        MotionPicker(model: model)
                     }
-                    MotionPicker(model: model)
-                }
-                PaceSlider(model: model)
-                if model.design.isSolid {
-                    SolidSliders(model: model, controls: [SolidSettings.look[0]])
-                } else {
-                    ValueSlider(model, Editing.zoomSlider, id: "g.zoom", value: Editing.zoomSliderValue(model.design.g.zoom),
-                                text: ValueText.percent(model.design.g.zoom * 100)) { $0.g.zoom = Editing.zoom(fromSlider: $1) }
-                    AmountSlider(model: model)
+                    PaceSlider(model: model)
+                    if model.design.isSolid {
+                        SolidSliders(model: model, controls: [SolidSettings.look[0]])
+                    } else {
+                        ValueSlider(model, Editing.zoomSlider, id: "g.zoom", value: Editing.zoomSliderValue(model.design.g.zoom),
+                                    text: ValueText.percent(model.design.g.zoom * 100)) { $0.g.zoom = Editing.zoom(fromSlider: $1) }
+                        AmountSlider(model: model)
+                    }
                 }
             }
 
             Section {
                 SummaryLink(title: "Adjust", summary: Editing.adjustSummary(model.design), route: .adjust)
-                SummaryLink(title: "Advanced", summary: Editing.advancedSummary(model.design), route: .advanced)
+                if !model.design.isText {
+                    SummaryLink(title: "Advanced", summary: Editing.advancedSummary(model.design), route: .advanced)
+                }
             }
         }
         .navigationTitle("LED Lab")
@@ -61,9 +68,10 @@ struct HomeScreen: View {
                 Picker("What to Make", selection: Binding(get: { model.design.kind }, set: { model.setKind($0) })) {
                     Text("Patterns").tag(DesignKind.pattern)
                     Text("3D").tag(DesignKind.solid)
+                    Text("Text").tag(DesignKind.text)
                 }
                 .pickerStyle(.segmented)
-                .frame(minWidth: 170, idealWidth: 210, maxWidth: 240)
+                .frame(minWidth: 180, idealWidth: 220, maxWidth: 240)
             }
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -82,7 +90,7 @@ struct HomeScreen: View {
                 MoreMenu(model: model)
             }
         }
-        .editorChrome(model, showsHint: true)
+        .editorChrome(model, showsSendBar: !isTyping, showsHint: true)
     }
 }
 

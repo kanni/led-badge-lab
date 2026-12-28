@@ -4,8 +4,10 @@ import Foundation
 struct BadgeMessage {
     let columns: [UInt16]
     let speed: Int
-    /// 4 shows a fixed picture, 5 plays the frames as an animation.
+    /// 0 scrolls to the left, 4 shows a fixed picture, 5 plays the frames as an animation.
     let mode: Int
+    /// True if the columns are frames of 44 columns. Scrolling text is one long picture instead.
+    var isFrames = true
 }
 
 struct ExportError: Error {
@@ -18,6 +20,10 @@ enum Export {
         return String([digits[Int(byte >> 4)], digits[Int(byte & 15)]])
     }
 
+    static func blocks(_ message: BadgeMessage) -> [[UInt8]] {
+        message.isFrames ? blocks(message.columns) : blocks(padded: message.columns)
+    }
+
     /// Splits the columns into blocks of 8 columns, 11 bytes each. Every frame is padded from 44 to 48 columns.
     static func blocks(_ columns: [UInt16]) -> [[UInt8]] {
         var padded: [UInt16] = []
@@ -28,8 +34,12 @@ enum Export {
             padded.append(contentsOf: [0, 0, 0, 0])
             i += Badge.width
         }
+        return blocks(padded: padded)
+    }
+
+    private static func blocks(padded: [UInt16]) -> [[UInt8]] {
         var out: [[UInt8]] = []
-        i = 0
+        var i = 0
         while i < padded.count {
             var block: [UInt8] = []
             block.reserveCapacity(Badge.height)
@@ -56,13 +66,20 @@ enum Export {
     }
 
     static func messages(for design: Design, frames: [Frame]) -> [BadgeMessage] {
-        messages(frames, speed: design.speed, still: design.isStill)
+        if design.isText, let strip = TextPlan.of(design.x).strip {
+            // The badge scrolls by itself. The guard message is dark, like the end of the scroll.
+            return [
+                BadgeMessage(columns: strip, speed: design.speed, mode: 0, isFrames: false),
+                BadgeMessage(columns: [UInt16](repeating: 0, count: 4 * Badge.width), speed: design.speed, mode: 5)
+            ]
+        }
+        return messages(frames, speed: design.speed, still: design.isStill)
     }
 
     /// The file format of the Badge Magic app, written exactly as the web version wrote it.
     static func badgeMagicJSON(_ messages: [BadgeMessage]) -> String {
         let parts = messages.map { m -> String in
-            let text = blocks(m.columns).map { "\"" + $0.map(hex).joined() + "\"" }.joined(separator: ",")
+            let text = blocks(m).map { "\"" + $0.map(hex).joined() + "\"" }.joined(separator: ",")
             let speed = hex(UInt8(truncatingIfNeeded: (m.speed - 1) << 4))
             let mode = hex(UInt8(truncatingIfNeeded: m.mode))
             return "{\"text\":[\(text)],\"flash\":false,\"marquee\":false,\"speed\":\"0x\(speed)\",\"mode\":\"0x\(mode)\",\"invert\":false}"
@@ -86,7 +103,7 @@ enum Export {
         header.replaceSubrange(0..<4, with: Array("wang".utf8))
         var body: [UInt8] = []
         for (i, m) in messages.enumerated() {
-            let b = blocks(m.columns)
+            let b = blocks(m)
             header[8 + i] = UInt8(truncatingIfNeeded: (m.speed - 1) << 4 | m.mode)
             header[16 + 2 * i] = UInt8(truncatingIfNeeded: b.count >> 8)
             header[17 + 2 * i] = UInt8(truncatingIfNeeded: b.count & 255)
@@ -106,8 +123,9 @@ enum Export {
 
     /// The code that the web badge editor takes under Import JSON.
     static func editorCode(for design: Design, frames: [Frame]) -> String {
-        let px = frames.flatMap { $0 }.map { String($0) }.joined(separator: ",")
-        let json = "{\"m\":[{\"px\":[\(px)],\"mode\":\(design.isStill ? 4 : 5),\"speed\":\(design.speed),\"flash\":false,\"border\":false}],\"i\":0,\"c\":\"#ff3b30\"}"
+        guard let message = messages(for: design, frames: frames).first else { return "" }
+        let px = message.columns.map { String($0) }.joined(separator: ",")
+        let json = "{\"m\":[{\"px\":[\(px)],\"mode\":\(message.mode),\"speed\":\(design.speed),\"flash\":false,\"border\":false}],\"i\":0,\"c\":\"#ff3b30\"}"
         return "BADGE1:" + Data(json.utf8).base64EncodedString()
     }
 

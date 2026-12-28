@@ -70,6 +70,12 @@ enum Editing {
         o.size = SolidRender.fit(o)
     }
 
+    static func setMove(_ x: inout TextSettings, _ move: TextMove) {
+        guard move != x.move else { return }
+        x.move = move
+        x.speed = move.startSpeed
+    }
+
     static func resetAngle(_ o: inout SolidSettings) {
         resetAngles(&o, o.solid)
         if o.go == 4 {
@@ -138,6 +144,11 @@ enum Editing {
     }
 
     static func adjustSummary(_ d: Design) -> String {
+        if d.isText {
+            return list([d.x.gap == 0 ? "normal spacing" : "spacing +\(d.x.gap)",
+                         d.x.wide ? "double width" : nil,
+                         d.x.inv ? "swapped" : nil])
+        }
         if d.isSolid {
             let o = d.o
             return list([o.num > 1 ? "\(o.num) copies" : "1 copy",
@@ -204,6 +215,7 @@ struct PreviewInfo: Equatable {
     var text = ""
 
     static func make(for design: Design, frames: [Frame], loopEnd: Frame?) -> PreviewInfo {
+        if design.isText { return text(for: design) }
         let percent = Int(JS.round(Frames.share(frames) * 100))
         var info = PreviewInfo()
         info.litPercent = percent
@@ -221,6 +233,26 @@ struct PreviewInfo: Equatable {
         let name = design.name.isEmpty ? (design.isSolid ? design.o.solid.name : "My pattern") : design.name
         let length = design.isStill ? "still image" : design.loopText + " s loop"
         info.text = "\(name) · \(length) · \(percent)% lit"
+        return info
+    }
+
+    private static func text(for design: Design) -> PreviewInfo {
+        let x = design.x
+        let plan = TextPlan.of(x)
+        var info = PreviewInfo()
+        if x.title.isEmpty {
+            info.warning = "Type a text to show."
+        } else if plan.missing > 0 {
+            info.warning = plan.missing == 1 ? "This font lacks 1 character. It is left out."
+                : "This font lacks \(plan.missing) characters. They are left out."
+        } else if plan.isTooWide {
+            info.warning = "Too wide for the badge. Choose Scroll, Word by Word or a smaller font."
+        } else if plan.isCut {
+            info.warning = "Too long. The end is left out."
+        } else if plan.clippedRows > (x.usedFit == .tall ? 2 : 1) {
+            info.warning = "The tallest letters are cut off. Choose " + (x.usedFit == .tall ? "One Line." : "a smaller font.")
+        }
+        info.text = "\(x.pixelFont.name) · \(design.isStill ? "still image" : design.loopText + " s loop")"
         return info
     }
 }

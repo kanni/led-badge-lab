@@ -1,6 +1,6 @@
 # LED Lab for iPhone and iPad
 
-Makes looping animations and still images for a 44 x 11 Bluetooth LED badge and sends them straight to it. Choose a flowing pattern or a spinning 3D wireframe, change it step by step, then tap **Send to Badge**. It works offline. It sends patterns only and never changes the badge's firmware.
+Makes looping animations and still images for a 44 x 11 Bluetooth LED badge and sends them straight to it. Choose a flowing pattern, a spinning 3D wireframe or a text in one of 18 pixel fonts, change it step by step, then tap **Send to Badge**. It works offline. It sends pictures and text only and never changes the badge's firmware.
 
 Version 3 is a native SwiftUI app. Needs iOS 17 or later. It installs over versions 1 and 2 and takes over the designs you kept there.
 
@@ -32,7 +32,7 @@ siboot asks for your Apple Account password. Only enter it in siboot from the of
 ## 3. Send a pattern
 
 1. Turn the badge on and briefly press its top button, so that it shows the Bluetooth symbol.
-2. In the app, choose **Patterns** or **3D** at the top, pick a preset and tap **Send to Badge**. The first time, allow Bluetooth.
+2. In the app, choose **Patterns**, **3D** or **Text** at the top, pick a preset and tap **Send to Badge**. The first time, allow Bluetooth.
 3. Keep the app open until it says "All packets sent."
 
 This replaces every message on the badge. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
@@ -40,6 +40,8 @@ This replaces every message on the badge. If the app finds more than one badge, 
 If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **More** menu (the circle with three dots) and set **Sending** to **Careful**.
 
 The same menu keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
+
+For text, the four tiny fonts are 5 LEDs high, so they also fit on two lines or at double height. **Scroll** lets the badge move the text itself, so it can be up to 200 characters long. The other movements are animations of at most 40 frames. Common emoji such as ❤️ and ⭐ turn into small symbols.
 
 Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 
@@ -51,5 +53,6 @@ With Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash 
 
 - `App/Sources/Engine` draws the frames and writes the badge formats. It uses Foundation only.
 - `Tests` compares it with golden data in `Tests/Fixtures`, which was exported from the web version's JavaScript: every frame of every preset, 300 further designs, formulas, and the bytes sent to the badge. Run the tests with **Product > Test** in Xcode.
+- `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
