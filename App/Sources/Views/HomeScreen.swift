@@ -25,15 +25,18 @@ struct HomeScreen: View {
                     Button {
                         model.sheet = .shapes
                     } label: {
-                        LabeledContent("Shape") {
+                        LabeledContent {
                             HStack(spacing: 6) {
                                 Text(model.design.o.solid.name)
                                 Image(systemName: "chevron.up.chevron.down")
                                     .imageScale(.small)
                             }
+                            .foregroundStyle(Color.secondary)
+                        } label: {
+                            Text("Shape")
+                                .foregroundStyle(Color.primary)
                         }
                     }
-                    .foregroundStyle(.primary)
                     MotionPicker(model: model)
                 }
                 PaceSlider(model: model)
@@ -79,7 +82,7 @@ struct HomeScreen: View {
                 MoreMenu(model: model)
             }
         }
-        .editorChrome(model)
+        .editorChrome(model, showsHint: true)
     }
 }
 
@@ -151,11 +154,13 @@ struct MoreMenu: View {
                 }
                 Button {
                     UIPasteboard.general.string = model.badgeMagicJSON()
+                    model.say("Copied")
                 } label: {
                     Label("Copy JSON", systemImage: "doc.on.doc")
                 }
                 Button {
                     UIPasteboard.general.string = model.editorCode()
+                    model.say("Copied. Paste it in the web badge editor under Import JSON.")
                 } label: {
                     Label("Copy for Web Badge Editor", systemImage: "doc.on.clipboard")
                 }

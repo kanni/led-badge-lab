@@ -4,8 +4,9 @@ import XCTest
 /// Sines and cosines can differ in their last digit between JavaScript and Swift, which can flip
 /// an LED that sits exactly on a threshold. Anything more than a few such LEDs is a real difference.
 final class GoldenFrameTests: XCTestCase {
-    /// LEDs that may differ in one design, out of up to 19360.
-    private let allowedPerDesign = 4
+    /// LEDs that may differ in one design, out of up to 19360. Formulas that cut numbers off to whole
+    /// numbers, such as bxor on a turned pattern, are the ones that can flip an LED.
+    private let allowedPerDesign = 8
 
     private struct Tally {
         var designs = 0

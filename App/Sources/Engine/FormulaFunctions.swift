@@ -84,7 +84,7 @@ enum FormulaFunctions {
         table["exp"] = one { exp($0) }
         table["log"] = one { log($0) }
         table["pow"] = make { _, a, b, _, _ in JS.pow(a, b) }
-        table["hypot"] = make { n, a, b, _, _ in hypot(a, n > 1 ? b : 0) }
+        table["hypot"] = make { n, a, b, _, _ in JS.hypot(a, n > 1 ? b : 0) }
         table["min"] = FormulaFunction(body: nil, fold: { a, b in JS.min(a, b) })
         table["max"] = FormulaFunction(body: nil, fold: { a, b in JS.max(a, b) })
         table["mod"] = make { _, a, b, _, _ in JS.md(a, b) }

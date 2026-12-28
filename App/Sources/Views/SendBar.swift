@@ -3,6 +3,10 @@ import SwiftUI
 /// The one main action, with what is happening to it shown just above.
 struct SendBar: View {
     let model: LabModel
+    /// The reminder about the badge's button shows on the first screen only, and not in very large text,
+    /// where it would cover the controls. VoiceOver hears it as the button's hint.
+    var showsHint = true
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let send = model.send
@@ -32,7 +36,7 @@ struct SendBar: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .accessibilityHint("Replaces the messages on the badge.")
+                .accessibilityHint("Press the badge’s top button first so it shows the Bluetooth symbol. Sending replaces the messages on the badge.")
             }
         }
         .padding(.horizontal)
@@ -60,7 +64,7 @@ struct SendBar: View {
             Label(model.notice, systemImage: "checkmark")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-        } else if !model.hasSent {
+        } else if !model.hasSent && showsHint && !dynamicTypeSize.isAccessibilitySize {
             Text("Press the badge’s top button so it shows the Bluetooth symbol. Sending replaces the messages on it.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)

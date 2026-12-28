@@ -75,7 +75,7 @@ final class Store {
     /// Reads a state. Every design is checked value by value, so odd data can not get in.
     static func state(from data: Data) -> AppState? {
         guard data.count < 4_000_000,
-              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let root = MiniJSON.parse(data) as? [String: Any],
               let version = root["version"] as? Int, version >= 1,
               root["design"] is [String: Any] else { return nil }
         var state = AppState()
@@ -113,7 +113,7 @@ enum LegacyImport {
     /// `main` is the text stored under "led-lab-1", `pace` under "ledlab-pace" and `ui` under "ledlab-ui".
     static func state(main: String?, pace: String?, ui: String?) -> AppState? {
         guard let main = main, main.utf8.count < 2_000_000,
-              let root = (try? JSONSerialization.jsonObject(with: Data(main.utf8))) as? [String: Any],
+              let root = MiniJSON.parse(main) as? [String: Any],
               root["S"] is [String: Any] else { return nil }
         var state = AppState()
         state.design = DesignCleaner.clean(root["S"])
@@ -124,7 +124,7 @@ enum LegacyImport {
             state.kept.append(KeptDesign(design: design))
         }
         state.careful = pace == "careful"
-        if let ui = ui, let flags = (try? JSONSerialization.jsonObject(with: Data(ui.utf8))) as? [String: Any] {
+        if let ui = ui, ui.utf8.count < 100_000, let flags = MiniJSON.parse(ui) as? [String: Any] {
             state.hasSent = flags["sent"] as? Bool ?? false
             state.hasTurned = flags["dragged"] as? Bool ?? false
         }
@@ -148,7 +148,7 @@ enum DesignFile {
     /// Reads a design file. Nil if the file holds something else, such as a Badge Magic file.
     static func design(from data: Data) -> Design? {
         guard data.count < 1_000_000,
-              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+              let root = MiniJSON.parse(data) as? [String: Any] else { return nil }
         let inner = root["design"] as? [String: Any] ?? root
         guard inner["kind"] is String, inner["ls"] is [Any] || inner["o"] is [String: Any] else { return nil }
         return DesignCleaner.clean(inner)

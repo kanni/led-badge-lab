@@ -50,7 +50,7 @@ final class PatternSignal {
         if g.sym == 1 || g.sym == 2 { x = -abs(x) }
         if g.sym == 2 { y = -abs(y) }
         if g.sym == 3 {
-            let r = hypot(x, y), w = JS.tau / 6
+            let r = JS.hypot(x, y), w = JS.tau / 6
             let h = abs(JS.md(atan2(y, x) + w / 2, w) - w / 2)
             x = r * cos(h)
             y = r * sin(h)
@@ -63,7 +63,7 @@ final class PatternSignal {
             env[1] = y
             env[2] = x / 21.5
             env[3] = y / 5
-            env[4] = hypot(x, y)
+            env[4] = JS.hypot(x, y)
             env[5] = atan2(y, x)
             env[7] = layer.v[0]
             env[8] = layer.v[1]

@@ -154,7 +154,7 @@ enum DesignCleaner {
 
     /// Reads a design from JSON data. Nil if the data is not JSON at all.
     static func design(fromJSON data: Data) -> Design? {
-        guard let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
+        guard let object = MiniJSON.parse(data) else { return nil }
         return clean(object)
     }
 }

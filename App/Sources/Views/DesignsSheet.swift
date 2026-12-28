@@ -123,10 +123,10 @@ struct DesignsSheet: View {
                     .frame(width: 112)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name.isEmpty ? "Design" : item.name)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                     Text(item.design.isSolid ? "3D, \(item.design.o.solid.name)" : "Pattern, \(item.design.ls.count) layer\(item.design.ls.count > 1 ? "s" : "")")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
             }
         }

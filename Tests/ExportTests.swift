@@ -16,7 +16,7 @@ final class ExportTests: XCTestCase {
         Fixtures.list("export").compactMap { item in
             guard let code = item["code"] as? String,
                   let json = Data(base64Encoded: String(code.dropFirst("BADGE1:".count))),
-                  let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+                  let object = MiniJSON.parse(json) as? [String: Any],
                   let message = (object["m"] as? [[String: Any]])?.first,
                   let px = message["px"] as? [Int],
                   let bytes = Data(base64Encoded: item["bytes"] as? String ?? "") else {

@@ -3,8 +3,7 @@ name: Native Swift check
 # Only for the native-swift branch: builds, tests, takes simulator screenshots and builds the unsigned IPA.
 # It never touches the latest-build release.
 # A commit message with [build-only] stops after compiling the app and the tests, which costs fewer minutes.
-# The screenshots are also written into the log as small JPEGs, and with [ipa-in-log] the IPA as well,
-# for places that can read the log but not the artifacts.
+# The IPA and the screenshots also go to one prerelease, native-swift-preview, where a phone can download them.
 on:
   push:
     branches: [native-swift]
@@ -19,13 +18,14 @@ permissions:
 jobs:
   check:
     runs-on: xcode-27
+    permissions:
+      contents: write # Only for the native-swift-preview prerelease.
     timeout-minutes: 18
     env:
       PROJECT: LEDFunctionLab.xcodeproj
       SCHEME: LEDFunctionLab
       DD: build/DerivedData
       BUILD_ONLY: ${{ contains(github.event.head_commit.message, '[build-only]') }}
-      IPA_IN_LOG: ${{ contains(github.event.head_commit.message, '[ipa-in-log]') }}
     steps:
       - uses: actions/checkout@v6
       - name: Tools and simulators
@@ -65,13 +65,7 @@ jobs:
           bash scripts/build_ipa.sh > /tmp/ipa-build.log 2>&1 || status=$?
           tail -n 40 /tmp/ipa-build.log | cut -c1-900
           mkdir -p build/logs build/shots && cp /tmp/ipa-build.log build/logs/
-          if [ "$IPA_IN_LOG" = true ] && [ -f build/LEDFunctionLab-unsigned.ipa ]; then
-            ls -l build/LEDFunctionLab-unsigned.ipa
-            shasum -a 256 build/LEDFunctionLab-unsigned.ipa
-            echo "IPA-BEGIN"
-            base64 -b 120 -i build/LEDFunctionLab-unsigned.ipa
-            echo "IPA-END"
-          fi
+          [ -f build/LEDFunctionLab-unsigned.ipa ] && cp build/LEDFunctionLab-unsigned.ipa /tmp/LEDFunctionLab-unsigned.ipa
           exit $status
       - name: Build the app for the simulator
         id: app
@@ -104,13 +98,23 @@ jobs:
         if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
         run: |
           bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$PAD"
-          cd build/shots
-          for f in *.png; do
-            sips -s format jpeg -s formatOptions 60 -Z 1000 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
-            echo "SHOT-BEGIN ${f%.png}"
-            base64 -b 120 -i "/tmp/${f%.png}.jpg"
-            echo "SHOT-END"
-          done
+      - name: Update the native-swift-preview prerelease
+        if: always() && env.BUILD_ONLY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=native-swift-preview
+          notes="Preview of the native Swift app from the native-swift branch, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Native Swift preview" --notes "$notes"
+          if ls build/shots/*.png >/dev/null 2>&1; then
+            (cd build/shots && zip -q /tmp/screenshots.zip *.png)
+            gh release upload "$tag" /tmp/screenshots.zip --clobber
+          fi
+          if [ "${{ steps.app.outcome }}" = success ] && [ -f /tmp/LEDFunctionLab-unsigned.ipa ]; then
+            gh release upload "$tag" /tmp/LEDFunctionLab-unsigned.ipa --clobber
+          fi
+          gh release edit "$tag" --prerelease --notes "$notes"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

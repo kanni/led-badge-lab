@@ -115,7 +115,7 @@ enum SolidRender {
                 for f in faces {
                     let n = q.turn(Point3(f.normal.x / p.wide, f.normal.y, f.normal.z))
                     let m = q.turn(Point3(f.middle.x * p.wide, f.middle.y, f.middle.z))
-                    let rawLength = (n.x * n.x + n.y * n.y + n.z * n.z).squareRoot()
+                    let rawLength = JS.hypot(n.x, n.y, n.z)
                     let length = rawLength != 0 ? rawLength : 1
                     let seen = n.z + p.persp * (n.x * m.x + n.y * m.y + n.z * m.z) < -hidden
                     if seen {
@@ -140,7 +140,7 @@ enum SolidRender {
             for line in geometry.lines {
                 let points = line.map(place)
                 let far = points.map { pt in
-                    s0.isBall && pt.z > 0.02 && hypot((pt.x - q.x) / p.wide, pt.y - q.y) < radius * 0.98
+                    s0.isBall && pt.z > 0.02 && JS.hypot((pt.x - q.x) / p.wide, pt.y - q.y) < radius * 0.98
                 }
                 copy.curves.append(SolidCopy.Curve(points: points, far: far, isRim: false))
             }
@@ -299,7 +299,7 @@ enum SolidRender {
                         }
                     }
                     let a = curve.points[i - 1], b = curve.points[i]
-                    let length = 2 * hypot(b.x - a.x, b.y - a.y)
+                    let length = 2 * JS.hypot(b.x - a.x, b.y - a.y)
                     guard !length.isNaN else { continue }
                     let n = JS.max(1, JS.min(60, length.rounded(.up)))
                     for j in 0...Int(n) {

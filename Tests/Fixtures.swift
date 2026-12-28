@@ -6,7 +6,7 @@ enum Fixtures {
     static func load(_ name: String) -> Any {
         guard let url = Bundle(for: GoldenFrameTests.self).url(forResource: name, withExtension: "json"),
               let data = try? Data(contentsOf: url),
-              let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+              let object = MiniJSON.parse(data) else {
             XCTFail("Missing fixture \(name).json")
             return [String: Any]()
         }
@@ -38,13 +38,13 @@ enum Fixtures {
 
     static func json(_ design: Design) -> Any {
         guard let data = try? JSONEncoder().encode(design),
-              let object = try? JSONSerialization.jsonObject(with: data) else { return [String: Any]() }
+              let object = MiniJSON.parse(data) else { return [String: Any]() }
         return object
     }
 
     static func json(_ o: SolidSettings) -> Any {
         guard let data = try? JSONEncoder().encode(o),
-              let object = try? JSONSerialization.jsonObject(with: data) else { return [String: Any]() }
+              let object = MiniJSON.parse(data) else { return [String: Any]() }
         return object
     }
 

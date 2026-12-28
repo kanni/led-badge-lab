@@ -18,6 +18,8 @@ struct RootView: View {
     @ObservedObject private var sender: BadgeSender
     @Environment(\.undoManager) private var undoManager
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasAppeared = false
 
     init(model: LabModel) {
         _model = Bindable(wrappedValue: model)
@@ -54,6 +56,11 @@ struct RootView: View {
         }
         .onAppear {
             model.use(undoManager)
+            if !hasAppeared {
+                hasAppeared = true
+                // With Reduce Motion the preview waits for its play button.
+                if reduceMotion { model.setPlaying(false) }
+            }
             #if DEBUG
             Demo.applyOrientation()
             #endif
@@ -106,9 +113,9 @@ struct SidePane: View {
     var body: some View {
         VStack(spacing: 0) {
             PreviewPanel(model: model)
-                .padding()
-            Spacer(minLength: 0)
+                .padding([.horizontal, .top])
             SendBar(model: model)
+            Spacer(minLength: 0)
         }
         .background(Color(.systemGroupedBackground))
     }
@@ -118,6 +125,7 @@ struct SidePane: View {
 private struct EditorChrome: ViewModifier {
     let model: LabModel
     let showsSendBar: Bool
+    let showsHint: Bool
     @Environment(\.showsChrome) private var showsChrome
 
     func body(content: Content) -> some View {
@@ -131,7 +139,7 @@ private struct EditorChrome: ViewModifier {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if showsSendBar {
-                        SendBar(model: model)
+                        SendBar(model: model, showsHint: showsHint)
                             .background(.bar)
                     }
                 }
@@ -142,7 +150,7 @@ private struct EditorChrome: ViewModifier {
 }
 
 extension View {
-    func editorChrome(_ model: LabModel, showsSendBar: Bool = true) -> some View {
-        modifier(EditorChrome(model: model, showsSendBar: showsSendBar))
+    func editorChrome(_ model: LabModel, showsSendBar: Bool = true, showsHint: Bool = false) -> some View {
+        modifier(EditorChrome(model: model, showsSendBar: showsSendBar, showsHint: showsHint))
     }
 }

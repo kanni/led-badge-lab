@@ -68,6 +68,32 @@ final class StoreTests: XCTestCase {
         XCTAssertNotNil(LegacyImport.state(main: "{\"S\":{}}", pace: nil, ui: "{{{"))
     }
 
+    func testNumbersAreReadExactly() {
+        // JSONSerialization can be off by the last digit. These must come back exactly.
+        for value in [0.35, 2.675, 0.0005, 8.345, 0.1, 1e-7, 123456.789, -0.55, 3.03, 0.030025934102013718] {
+            let text = "{\"v\":\(value)}"
+            let read = (MiniJSON.parse(text) as? [String: Any])?["v"] as? Double
+            XCTAssertEqual(read, value, text)
+        }
+        let odd = MiniJSON.parse("{\"a\":[true,false,null,-1.5e2,\"x\\n\\u00e9\\ud83d\\ude00\\\"\"],\"b\":{}}") as? [String: Any]
+        let list = odd?["a"] as? [Any]
+        XCTAssertEqual(list?.count, 5)
+        XCTAssertEqual(list?[0] as? Bool, true)
+        XCTAssertEqual(list?[3] as? Double, -150)
+        XCTAssertEqual(list?[4] as? String, "x\né😀\"")
+        XCTAssertTrue(list?[2] is NSNull)
+        for bad in ["", "{", "[1,]", "{\"a\":}", "tru", "1 2", "\"abc", "{\"a\":1,}", "01x", "[" + String(repeating: "[", count: 100)] {
+            XCTAssertNil(MiniJSON.parse(bad), bad)
+        }
+        // A saved design keeps the look of its preset through any number of saves.
+        var state = AppState()
+        for preset in Presets.patterns + Presets.solids {
+            state.design = Presets.first.mixed(with: preset.design)
+            guard let data = try? Store.data(for: state), let again = Store.state(from: data) else { return XCTFail(preset.name) }
+            XCTAssertEqual(again.design, state.design, preset.name)
+        }
+    }
+
     func testDesignFiles() {
         let design = Presets.first.mixed(with: Presets.solids[10].design)
         let data = DesignFile.data(for: design)

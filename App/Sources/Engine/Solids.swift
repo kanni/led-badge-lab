@@ -123,7 +123,7 @@ struct Solid {
             let m = Point3(sum.x / count, sum.y / count, sum.z / count)
             let h = hull.map { $0[m.y > 0 ? 1 : 0] } ?? Point3(0, 0, 0)
             let side: Double = n.x * (m.x - h.x) + n.y * (m.y - h.y) + n.z * (m.z - h.z) < 0 ? -1 : 1
-            let length = (n.x * n.x + n.y * n.y + n.z * n.z).squareRoot()
+            let length = JS.hypot(n.x, n.y, n.z)
             let q = (length != 0 ? length : 1) * side
             return SolidFace(corners: face, normal: Point3(n.x / q, n.y / q, n.z / q), middle: m)
         }

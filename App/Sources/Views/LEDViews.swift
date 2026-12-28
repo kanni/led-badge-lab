@@ -91,6 +91,7 @@ struct PreviewPanel: View {
                 }
             }
             .font(.footnote)
+            .frame(minHeight: 22)
         }
     }
 

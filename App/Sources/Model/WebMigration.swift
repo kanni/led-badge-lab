@@ -79,7 +79,7 @@ final class WebMigration: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
         webView.evaluateJavaScript(script) { [weak self] result, _ in
             guard let self = self else { return }
             guard let text = result as? String, !text.isEmpty,
-                  let values = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
+                  let values = MiniJSON.parse(text) as? [String: Any] else {
                 self.finish(nil, done: false)
                 return
             }

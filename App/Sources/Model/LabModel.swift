@@ -365,7 +365,7 @@ final class LabModel {
 
     // MARK: Kept designs
 
-    private func say(_ text: String) {
+    func say(_ text: String) {
         notice = text
         noticeCount += 1
         let shown = noticeCount

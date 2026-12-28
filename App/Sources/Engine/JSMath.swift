@@ -61,6 +61,31 @@ enum JS {
         v > 0 ? 1 : v < 0 ? -1 : v
     }
 
+    /// Math.hypot as the JavaScript engine computes it, which is not always what C gives.
+    static func hypot(_ a: Double, _ b: Double) -> Double {
+        hypot(a, b, 0, count: 2)
+    }
+
+    static func hypot(_ a: Double, _ b: Double, _ c: Double, count: Int = 3) -> Double {
+        let x = abs(a), y = abs(b), z = count > 2 ? abs(c) : 0
+        var largest = x
+        if y > largest { largest = y }
+        if z > largest { largest = z }
+        if x == .infinity || y == .infinity || z == .infinity { return .infinity }
+        if x.isNaN || y.isNaN || z.isNaN { return .nan }
+        if largest == 0 { return 0 }
+        var sum = 0.0, compensation = 0.0
+        let parts = count > 2 ? [x, y, z] : [x, y]
+        for part in parts {
+            let n = part / largest
+            let summand = n * n - compensation
+            let preliminary = sum + summand
+            compensation = (preliminary - sum) - summand
+            sum = preliminary
+        }
+        return sum.squareRoot() * largest
+    }
+
     /// Math.pow, which differs from C for a base of 1 or -1.
     static func pow(_ a: Double, _ b: Double) -> Double {
         if b.isNaN { return .nan }

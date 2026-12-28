@@ -105,7 +105,7 @@ final class SendController {
             phase = .failed
             message = text
             progress = nil
-            canOpenSettings = code == "denied"
+            canOpenSettings = code == "denied" || code == "off"
             if code != "cancelled" { failures += 1 }
         }
     }
