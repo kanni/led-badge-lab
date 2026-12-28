@@ -93,26 +93,26 @@ enum JS {
         return Foundation.pow(a, b)
     }
 
-    /// The number that `v.toFixed(digits)` would give when read back.
+    /// The number that `v.toFixed(digits)` would give when read back: the nearest decimal to the
+    /// exact value of `v`, with an exact half going up. Worked out without printing, because the
+    /// system's number formatting rounds the short written form instead of the exact value.
     static func fixed(_ v: Double, _ digits: Int) -> Double {
         guard v.isFinite else { return v }
         if v < 0 { return -fixed(-v, digits) }
         var scale = 1.0
-        var fives = 1.0
-        for _ in 0..<digits {
-            scale *= 10
-            fives *= 5
+        for _ in 0..<digits { scale *= 10 }
+        guard v * scale < 4503599627370496 else { return v }
+        var whole = (v * scale).rounded(.down)
+        // The rest of v * scale beyond `whole`, from the exact product.
+        var rest = fma(v, scale, -whole)
+        if rest < 0 {
+            whole -= 1
+            rest = fma(v, scale, -whole)
+        } else if rest >= 1 {
+            whole += 1
+            rest = fma(v, scale, -whole)
         }
-        // An exact half way case goes up in JavaScript and to the even digit in C.
-        let scaled = v * scale
-        let low = scaled.rounded(.down)
-        let isHalf = scaled - low == 0.5 && low < 1e15
-        let isExact = fmod(2 * low + 1, fives) == 0 && (low + 0.5) / scale == v
-        if isHalf && isExact {
-            return (low + 1) / scale
-        }
-        let text = String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), v)
-        return Double(text) ?? v
+        return (rest >= 0.5 ? whole + 1 : whole) / scale
     }
 
     static func noise(_ x: Double, _ y: Double, _ z: Double, _ p: Double) -> Double {
