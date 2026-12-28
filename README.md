@@ -72,10 +72,17 @@ Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six 
 
 The IPA is unsigned, so iOS will not open it directly. [siboot](https://github.com/FrizzleM/siboot) signs it with your own Apple Account and installs it, on the iPhone itself.
 
-1. In Safari, open [the latest build](../../releases/tag/latest-build) and download `LEDFunctionLab-unsigned.ipa`. It lands in Files, under Downloads.
-2. Set up siboot as its own page describes, including Developer Mode and its Loopback connection. Then type `siboot` in a-Shell.
-3. On the **Install** tab, choose the IPA from Files and tap **Install**.
+1. Set up siboot 2.6 or later as its own page describes, including Developer Mode and its Loopback connection.
+2. Copy this command, paste it in a-Shell and press Return. siboot opens with LED Lab ready to sign:
+
+   ```
+   siboot install https://github.com/kanni/led-badge-lab/releases/download/latest-build/LEDFunctionLab-unsigned.ipa
+   ```
+
+3. Follow siboot's page to sign in and install.
 4. The first time, trust your Apple Account in **Settings > General > VPN & Device Management**.
+
+You can also download the IPA from [the latest build](https://github.com/kanni/led-badge-lab/releases/tag/latest-build) in Safari, type `siboot` in a-Shell, and choose the file on the **Install** tab.
 
 With a free Apple Account the app stops opening after 7 days. Refresh it before then under **My apps** in siboot, which keeps its data. To update, install the new IPA the same way without deleting the app. iOS allows three apps signed with a free account at a time.
 
