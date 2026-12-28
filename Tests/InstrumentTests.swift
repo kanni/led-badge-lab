@@ -50,8 +50,14 @@ final class InstrumentTests: XCTestCase {
         XCTAssertEqual(Curve.table(.square), [Double](repeating: 1, count: 12) + [Double](repeating: -1, count: 12))
         XCTAssertEqual(Curve.table(.pulse), [Double](repeating: 1, count: 6) + [Double](repeating: -1, count: 18))
         XCTAssertEqual(Set(Curve.table(.steps)).sorted(), [-1, -0.333, 0.333, 1])
-        XCTAssertEqual(Curve.table(.saw)[0], -0.958)
-        XCTAssertEqual(Curve.table(.sine)[5], 0.991)
+        XCTAssertEqual(Curve.table(.saw)[0], -1)
+        XCTAssertEqual(Curve.table(.saw)[23], 1)
+        XCTAssertEqual(Curve.table(.sine)[5], 0.966)
+        // The sine and the triangle have a point on each crest.
+        XCTAssertEqual(Curve.table(.sine)[6], 1)
+        XCTAssertEqual(Curve.table(.sine)[18], -1)
+        XCTAssertEqual(Curve.table(.triangle)[6], 1)
+        XCTAssertEqual(Curve.table(.triangle)[18], -1)
         XCTAssertEqual(Curve.sine, Curve.table(.sine))
     }
 
@@ -62,17 +68,13 @@ final class InstrumentTests: XCTestCase {
             worst = max(worst, abs(Curve.value(Curve.sine, at: p) - sin(JS.tau * p)))
         }
         print(String(format: "GOLDEN curve: the 24 point sine is within %.5f of the sine", worst))
-        // The crest lies between two points of the same height, and a curve without overshoot is flat there:
-        // 0.991 where the sine reaches 1. Everywhere else it is much closer.
-        XCTAssertLessThan(worst, 0.0095)
-        var away = 0.0
-        for k in 0...2000 {
-            let p = Double(k) / 2000
-            let f = p * 24 - 0.5
-            if (f > 4 && f < 7) || (f > 16 && f < 19) { continue }
-            away = max(away, abs(Curve.value(Curve.sine, at: p) - sin(JS.tau * p)))
-        }
-        XCTAssertLessThan(away, 0.002)
+        // A point sits on each crest, so the curve is round there and reaches 1 and -1.
+        XCTAssertLessThan(worst, 0.001)
+        XCTAssertEqual(Curve.value(Curve.sine, at: 0.25), 1)
+        XCTAssertEqual(Curve.value(Curve.sine, at: 0.75), -1)
+        // No flat top: a 48th of a period beside the crest it is already lower.
+        XCTAssertLessThan(Curve.value(Curve.sine, at: 0.25 + 1.0 / 48), 0.995)
+        XCTAssertLessThan(Curve.value(Curve.sine, at: 0.25 - 1.0 / 48), 0.995)
     }
 
     func testInterpolationIsPeriodicClampedAndWithoutOvershoot() {
@@ -81,7 +83,7 @@ final class InstrumentTests: XCTestCase {
             let table = randomTable(random)
             for i in 0..<24 {
                 // It passes through the points.
-                XCTAssertEqual(Curve.value(table, at: (Double(i) + 0.5) / 24), table[i], accuracy: 1e-12)
+                XCTAssertEqual(Curve.value(table, at: Double(i) / 24), table[i], accuracy: 1e-12)
             }
             for k in 0..<480 {
                 let p = (Double(k) + 0.37) / 480
@@ -90,7 +92,7 @@ final class InstrumentTests: XCTestCase {
                 XCTAssertEqual(Curve.value(table, at: p + 3), v, accuracy: 1e-9)
                 XCTAssertEqual(Curve.value(table, at: p - 2), v, accuracy: 1e-9)
                 // Never beyond the two points it lies between.
-                let f = p * 24 - 0.5
+                let f = p * 24
                 let i = Int(f.rounded(.down))
                 let a = table[(i + 24) % 24], b = table[(i + 1) % 24]
                 XCTAssertTrue(v >= min(a, b) - 1e-12 && v <= max(a, b) + 1e-12, "overshoot at \(p)")
@@ -109,7 +111,7 @@ final class InstrumentTests: XCTestCase {
             let p = Double(k) / 500
             XCTAssertEqual(Curve.value(flat, at: p), 0.4, accuracy: 1e-12)
             // Between two equal points the curve does not move: the square has two flat runs.
-            let f = p * 24 - 0.5
+            let f = p * 24
             if f > 0 && f < 11 { XCTAssertEqual(Curve.value(square, at: p), 1) }
             if f > 12 && f < 23 { XCTAssertEqual(Curve.value(square, at: p), -1) }
         }
@@ -153,7 +155,7 @@ final class InstrumentTests: XCTestCase {
 
     func testBrushPullsTheNeighboursLessAndLess() {
         let start = [Double](repeating: 0, count: 24)
-        let dent = Curve.brushed(start, path: [(phase: 10.5 / 24, value: 1)])
+        let dent = Curve.brushed(start, path: [(phase: 10.0 / 24, value: 1)])
         XCTAssertEqual(dent[10], 1)
         for d in 1..<12 {
             XCTAssertLessThanOrEqual(dent[10 + d], dent[10 + d - 1], "to the right, \(d)")
@@ -174,7 +176,7 @@ final class InstrumentTests: XCTestCase {
         for _ in 0..<30 {
             let start = randomTable(random)
             let at = Int(random() * 24)
-            let result = Curve.brushed(start, path: [(phase: (Double(at) + 0.5) / 24, value: random() * 2 - 1)])
+            let result = Curve.brushed(start, path: [(phase: Double(at) / 24, value: random() * 2 - 1)])
             for j in 0..<24 {
                 let d = min(abs(j - at), 24 - abs(j - at))
                 if d >= 5 { XCTAssertEqual(result[j], start[j], accuracy: 0.001) }
@@ -186,7 +188,7 @@ final class InstrumentTests: XCTestCase {
     func testBrushStrokes() {
         let start = Curve.sine
         // A fast stroke skips no point: every point between two touches lies on the line between them.
-        let fast = Curve.brushed(start, path: [(phase: 2.5 / 24, value: -1), (phase: 14.5 / 24, value: 1)])
+        let fast = Curve.brushed(start, path: [(phase: 2.0 / 24, value: -1), (phase: 14.0 / 24, value: 1)])
         for i in 2...14 {
             XCTAssertEqual(fast[i], -1 + 2 * Double(i - 2) / 12, accuracy: 0.0006, "point \(i)")
         }
@@ -197,12 +199,12 @@ final class InstrumentTests: XCTestCase {
         XCTAssertEqual(Curve.brushed(start, path: []), start)
         // A stroke over the edge goes around.
         let zero = [Double](repeating: 0, count: 24)
-        let around = Curve.brushed(zero, path: [(phase: 0.96, value: 0.5), (phase: 1.04, value: 0.5)])
+        let around = Curve.brushed(zero, path: [(phase: 0.94, value: 0.5), (phase: 1.02, value: 0.5)])
         XCTAssertEqual(around[23], 0.5)
         XCTAssertEqual(around[0], 0.5)
         XCTAssertEqual(around[12], 0, accuracy: 0.001)
         XCTAssertEqual(around[1], around[22])
-        XCTAssertEqual(Curve.brushed(zero, path: [(phase: -0.04, value: 0.5), (phase: 0.04, value: 0.5)]), around)
+        XCTAssertEqual(Curve.brushed(zero, path: [(phase: -0.06, value: 0.5), (phase: 0.02, value: 0.5)]), around)
         // A stroke over everything leaves only the stroke.
         let all = Curve.brushed(start, path: [(phase: 0, value: 0.2), (phase: 1, value: 0.2)])
         XCTAssertEqual(all, [Double](repeating: 0.2, count: 24))
@@ -251,10 +253,10 @@ final class InstrumentTests: XCTestCase {
             let node = try Formula.compile(source)
             return Formula.environment(variables).withUnsafeBufferPointer { node($0.baseAddress!) }
         }
-        XCTAssertEqual(try value("wav(0.25)"), 0.991, accuracy: 1e-9)
-        XCTAssertEqual(try value("wav(x/4 + 3)", [3]), -0.991, accuracy: 1e-9)
+        XCTAssertEqual(try value("wav(0.25)"), 1, accuracy: 1e-9)
+        XCTAssertEqual(try value("wav(x/4 + 3)", [3]), -1, accuracy: 1e-9)
         XCTAssertEqual(try value("wav(x)", [0.1]), sin(JS.tau * 0.1), accuracy: 0.002)
-        XCTAssertEqual(try value("2*wav(-.25) + 1"), -0.982, accuracy: 1e-9)
+        XCTAssertEqual(try value("2*wav(-.25) + 1"), -1, accuracy: 1e-9)
         XCTAssertEqual(try value("wav(1)"), try value("wav(0)"))
         XCTAssertEqual(try value("wav(-1e-20)"), try value("wav(0)"), accuracy: 1e-9)
         XCTAssertEqual(try value("wav(.5, 7)"), try value("wav(.5)"))
@@ -697,8 +699,8 @@ final class InstrumentTests: XCTestCase {
         XCTAssertEqual(reading.curve.count, 97)
         XCTAssertTrue(reading.trace.isEmpty)
         XCTAssertEqual(reading.curve[0], reading.curve[96], accuracy: 1e-12)
-        XCTAssertEqual(reading.curve[24], 0.991, accuracy: 1e-9)
-        XCTAssertEqual(reading.curve[72], -0.991, accuracy: 1e-9)
+        XCTAssertEqual(reading.curve[24], 1, accuracy: 1e-9)
+        XCTAssertEqual(reading.curve[72], -1, accuracy: 1e-9)
         XCTAssertEqual(reading.level, design.g.level)
         XCTAssertEqual(reading.mode, 3)
         XCTAssertEqual(reading.bandWidth, design.g.w)

@@ -36,7 +36,7 @@ struct RootView: View {
                 if wide {
                     HStack(spacing: 0) {
                         sidePane
-                            .frame(width: min(max(size.width * 0.44, 300), 520))
+                            .frame(width: RootView.sideWidth(in: size))
                         Divider().ignoresSafeArea()
                         editor(wide: true)
                     }
@@ -79,6 +79,14 @@ struct RootView: View {
         .sensoryFeedback(.error, trigger: model.send.failures)
         .sensoryFeedback(.success, trigger: model.noticeCount)
         .sensoryFeedback(trigger: model.selectedPreset?.id) { _, new in new == nil ? nil : .selection }
+    }
+
+    /// The width of the left side on a wide screen. Upright it takes half; lying down a little less,
+    /// but enough that the controls beside it do not get wider than they can use (about 540 points).
+    private static func sideWidth(in size: CGSize) -> CGFloat {
+        let share: CGFloat = size.height > size.width ? 0.5 : 0.44
+        let wanted: CGFloat = max(size.width * share, 300, size.width - 541)
+        return min(wanted, 640)
     }
 
     private func editor(wide: Bool) -> some View {

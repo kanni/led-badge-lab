@@ -1,6 +1,7 @@
 import Foundation
 
-/// The curve of a design: one period of a wave as 24 values from -1 to 1. Value i sits at phase (i + 0.5) / 24.
+/// The curve of a design: one period of a wave as 24 values from -1 to 1. Value i sits at phase i / 24,
+/// so the sine and the triangle have a point on each crest and reach 1 and -1.
 /// The formula function `wav(p)` reads it.
 enum Curve {
     static let count = 24
@@ -17,12 +18,13 @@ enum Curve {
     /// 24 values, -1 to 1, rounded to 3 decimals.
     static func table(_ shape: Shape) -> [Double] {
         (0..<count).map { i in
-            let u = (Double(i) + 0.5) / Double(count)
+            let u = Double(i) / Double(count)
             let v: Double
             switch shape {
             case .sine: v = sin(JS.tau * u)
             case .triangle: v = 2 / Double.pi * asin(sin(JS.tau * u))
-            case .saw: v = 2 * u - 1
+            // From -1 at the first point to 1 at the last; the drop back is between the last and the first.
+            case .saw: v = 2 * Double(i) / Double(count - 1) - 1
             case .square: v = u < 0.5 ? 1 : -1
             case .pulse: v = u < 0.25 ? 1 : -1
             case .steps: v = (u * 4).rounded(.down) / 1.5 - 1
@@ -47,11 +49,11 @@ enum Curve {
     static func value(_ table: [Double], at phase: Double) -> Double {
         let n = table.count
         guard n > 0, phase.isFinite else { return 0 }
-        let f = (phase - phase.rounded(.down)) * Double(n) - 0.5
+        let f = (phase - phase.rounded(.down)) * Double(n)
         let whole = f.rounded(.down)
         let u = f - whole
-        // f lies between -0.5 and n - 0.5, so one turn is enough to wrap every index.
-        let i = (Int(whole) + n) % n
+        // f lies between 0 and n. Rounding can make it n itself, which is point 0 again.
+        let i = Int(whole) % n
         let before = table[(i + n - 1) % n], c0 = table[i], c1 = table[(i + 1) % n], after = table[(i + 2) % n]
         let m0 = tangent(before, c0, c1), m1 = tangent(c0, c1, after)
         let u2 = u * u, u3 = u2 * u
@@ -98,9 +100,9 @@ enum Curve {
         var target = [Double](repeating: 0, count: n)
         var covered = [Bool](repeating: false, count: n)
         var any = false
-        var f0 = first.phase * Double(n) - 0.5, v0 = JS.clamp(first.value, -1, 1)
+        var f0 = first.phase * Double(n), v0 = JS.clamp(first.value, -1, 1)
         for point in points {
-            let f1 = point.phase * Double(n) - 0.5, v1 = JS.clamp(point.value, -1, 1)
+            let f1 = point.phase * Double(n), v1 = JS.clamp(point.value, -1, 1)
             let low = Swift.min(f0, f1), high = Swift.max(f0, f1)
             // A stroke longer than a whole period covers every point once.
             let from = (low - 0.5).rounded(.up), to = Swift.min((high + 0.5).rounded(.down), from + Double(n - 1))

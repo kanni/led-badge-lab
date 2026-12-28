@@ -57,7 +57,7 @@ struct BrowserItem: Identifiable {
     let id: String
     let name: String
     let target: BrowserTarget
-    /// Only called away from the main thread.
+    /// Called on the main thread for the still picture and away from it for the moving frames.
     let design: () -> Design
 }
 

@@ -145,10 +145,19 @@ private struct BrowserTile: View {
     let action: () -> Void
     @Environment(\.ledTint) private var tint
 
+    /// The moving frame for now. Until the frames are made, and when nothing may move, the still picture,
+    /// which is there at once: a tile is never empty.
+    private func picture() -> Frame {
+        let store: BrowserClips = BrowserClips.shared
+        if moves, let clip = store.clip(for: item.id, at: time, design: item.design) {
+            return clip.frame(at: time, moves: true)
+        }
+        return store.still(for: item.id, design: item.design)
+    }
+
     var body: some View {
-        // Read here, so that this tile is drawn again when its frames arrive.
-        let clip: BrowserClip? = BrowserClips.shared.clip(for: item.id, design: item.design)
-        let frame: Frame? = clip?.frame(at: time, moves: moves)
+        // Read here, so that this tile is drawn again when its moving frames arrive.
+        let frame: Frame = picture()
         Button(action: action) {
             VStack(spacing: 4) {
                 LEDThumbnail(frame: frame)

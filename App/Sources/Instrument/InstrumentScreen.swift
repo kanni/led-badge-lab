@@ -84,16 +84,19 @@ struct InstrumentBadge: View {
     }
 }
 
-/// The display. It takes all the height that the fixed rows leave.
+/// The display. It takes all the height that the fixed rows leave, up to `maxHeight`.
 struct InstrumentGlass: View {
     let model: LabModel
     let state: PanelState
+    /// On a wide screen the display stops growing here, so that the curve is not stretched tall.
+    var maxHeight: CGFloat = .infinity
 
     var body: some View {
         // With the keyboard up the display may get low: the text line is what has to stay.
         let lowest: CGFloat = state.typing(in: model) ? 64 : 150
+        let highest: CGFloat = max(maxHeight, lowest)
         display
-            .frame(maxWidth: .infinity, minHeight: lowest, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: lowest, maxHeight: highest)
             .layoutPriority(1)
     }
 
@@ -161,58 +164,119 @@ struct InstrumentControls: View {
     }
 }
 
-/// On a wide screen, the left side: badge, display, and the send key with its status line.
+/// On a wide screen, the left side: badge, display, and the send key with its status line, from the top down.
 struct InstrumentSidePane: View {
     let model: LabModel
     let state: PanelState
 
+    /// The space around the column. `InstrumentControlsPane` starts at the same height.
+    static let topPadding: CGFloat = 6
+    static let sidePadding: CGFloat = 10
+
     var body: some View {
-        VStack(spacing: Panel.spacing) {
+        GeometryReader { proxy in
+            column(width: proxy.size.width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .instrumentPanel()
+    }
+
+    private func column(width: CGFloat) -> some View {
+        // The display has the field on top, about a quarter of its width high. The curve below it gets
+        // no more height than it is wide, so the wave keeps its shape on a tall screen.
+        let inner: CGFloat = max(width - 2 * InstrumentSidePane.sidePadding, 0)
+        let highest: CGFloat = inner * 1.25
+        return VStack(spacing: Panel.spacing) {
             InstrumentBadge(model: model)
-            InstrumentGlass(model: model, state: state)
+            InstrumentGlass(model: model, state: state, maxHeight: highest)
             StatusLine(model: model)
             if !state.typing(in: model) {
                 SendKey(model: model)
                     .frame(height: 50)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
+        .padding(.horizontal, InstrumentSidePane.sidePadding)
+        .padding(.top, InstrumentSidePane.topPadding)
         .padding(.bottom, 8)
-        .instrumentPanel()
     }
 }
 
-/// On a wide screen, the right side: the controls, in a column that scrolls only if the screen is too low for it.
+/// On a wide screen, the right side: the controls, starting level with the badge. Where the screen is high,
+/// the preset overview fills the rest below them; where it is low, the controls scroll if they have to.
 struct InstrumentControlsPane: View {
     let model: LabModel
     let state: PanelState
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The widest the controls get. Wider keys and knobs would only drift apart.
+    private static let maxWidth: CGFloat = 520
+    /// From this height on there is room for bigger controls and for the overview below them.
+    private static let roomyHeight: CGFloat = 700
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            column
-            ScrollView(.vertical) {
-                column
-            }
+        GeometryReader { proxy in
+            content(size: proxy.size)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .instrumentPanel()
     }
 
-    private var column: some View {
+    @ViewBuilder
+    private func content(size: CGSize) -> some View {
+        let typing: Bool = state.typing(in: model)
+        if size.height >= InstrumentControlsPane.roomyHeight && !typing {
+            let tab: BrowserTab = BrowserTab(kind: model.design.kind)
+            VStack(spacing: 0) {
+                column(roomyMetrics(width: size.width), bottomHeight: 48)
+                Rectangle()
+                    .fill(Color.black.opacity(0.6))
+                    .frame(height: 1)
+                BrowserList(model: model, tab: tab, isActive: scenePhase == .active, moves: !reduceMotion)
+                    .id(tab)
+            }
+            .frame(maxWidth: InstrumentControlsPane.maxWidth + 2 * InstrumentSidePane.sidePadding)
+        } else {
+            ViewThatFits(in: .vertical) {
+                column(lowMetrics, bottomHeight: 44)
+                ScrollView(.vertical) {
+                    column(lowMetrics, bottomHeight: 44)
+                }
+            }
+        }
+    }
+
+    private var lowMetrics: PanelMetrics {
         var metrics = PanelMetrics()
         metrics.knobSize = 56
+        return metrics
+    }
+
+    /// Bigger knobs and keys where the pane is high. The knobs follow the width: five of them share a row.
+    private func roomyMetrics(width: CGFloat) -> PanelMetrics {
+        var metrics = PanelMetrics()
+        let inner: CGFloat = min(width - 2 * InstrumentSidePane.sidePadding, InstrumentControlsPane.maxWidth)
+        let slot: CGFloat = (inner - 8) / 5
+        metrics.knobSize = min(max(slot - 16, 56), 76)
+        metrics.waveHeight = 50
+        metrics.lampHeight = 54
+        metrics.presetHeight = 50
+        return metrics
+    }
+
+    private func column(_ metrics: PanelMetrics, bottomHeight: CGFloat) -> some View {
         let typing: Bool = state.typing(in: model)
         return VStack(spacing: metrics.spacing) {
             InstrumentControls(model: model, state: state, metrics: metrics)
             if !typing {
                 BottomKeys(model: model, showsSend: false)
-                    .frame(height: 44)
+                    .frame(height: bottomHeight)
             }
         }
-        .frame(maxWidth: 520)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .frame(maxWidth: InstrumentControlsPane.maxWidth)
+        .padding(.horizontal, InstrumentSidePane.sidePadding)
+        .padding(.top, InstrumentSidePane.topPadding)
+        .padding(.bottom, 8)
     }
 }
 
