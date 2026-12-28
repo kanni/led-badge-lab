@@ -112,7 +112,7 @@ The same menu keeps a design, shares it as a Badge Magic file, and copies it for
 
 ## License and credits
 
-The code is under the [MIT License](LICENSE). The fonts in `App/Sources/Engine/FontData.swift` are not: they keep the licences of their authors, mostly the SIL Open Font License. Keep `App/FontLicenses.txt` with any copy of them.
+The code is under the [MIT License](LICENSE). The fonts in `App/Sources/Engine/FontData.swift` are not: seven are under the SIL Open Font License, seven under the permissive notice of Adobe and Digital, and four are in the public domain. Keep `App/FontLicenses.txt` with any copy of them.
 
 The fonts are bitmaps made from Tiny5, Micro 5, Silkscreen, Bitcount, Press Start 2P, Jersey 10, Terminus and the X Window System fonts. Their authors and licences are in [App/FontLicenses.txt](App/FontLicenses.txt).
 
