@@ -1,0 +1,41 @@
+name: Reuse the preview build
+
+# Puts the tested IPA of the native-swift-preview prerelease under latest-build, without building again.
+# Only works while everything that goes into the app is the same on main as in the commit that was built.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # To attach the IPA to the release.
+
+concurrency:
+  group: build-ipa
+
+jobs:
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IPA: LEDFunctionLab-unsigned.ipa
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Compare the app files and copy the IPA
+        run: |
+          set -euo pipefail
+          notes=$(gh release view native-swift-preview --json body --jq .body)
+          grep -q "Tests: success" <<< "$notes" || { echo "::error::The preview build did not pass its tests."; exit 1; }
+          built=$(grep -oE "commit [0-9a-f]{40}" <<< "$notes" | cut -d' ' -f2)
+          git diff --exit-code --stat "$built" HEAD -- App Tests project.yml scripts/build_ipa.sh \
+            || { echo "::error::The app files differ from the preview build. Run Build IPA instead."; exit 1; }
+          gh release download native-swift-preview --pattern "$IPA"
+          sha256sum "$IPA"
+          gh release upload latest-build "$IPA" --clobber
+          gh release edit latest-build --prerelease --title "Latest build" \
+            --notes "Unsigned IPA. Sign it when installing, see README. Built and tested from ${built}. The app files on main are the same."
+          gh api --silent --method PATCH "repos/${GH_REPO}/git/refs/tags/latest-build" -f sha="$(git rev-parse HEAD)" -F force=true \
+            || echo "::warning::The latest-build tag still points at an older commit. The IPA itself is new."
