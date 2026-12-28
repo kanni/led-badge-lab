@@ -71,28 +71,35 @@ private struct LEDSwatch: View {
 }
 
 /// The app icons. The system knows which one is in use, so it is asked again after every change.
+/// Only a tap on an icon switches it, because the system shows a message each time.
 private struct AppIconSection: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var design = AppIconChoice.main.design
     @State private var current: AppIconChoice?
     @State private var canSwitch = true
+    @State private var hasLoaded = false
     @State private var isSwitching = false
     @State private var hasFailed = false
 
     var body: some View {
         Section {
+            designPicker
+                .onAppear {
+                    // Only once: scrolling back to this row must not undo the choice of a design.
+                    guard !hasLoaded else { return }
+                    hasLoaded = true
+                    canSwitch = UIApplication.shared.supportsAlternateIcons
+                    refresh()
+                    if let current = current { design = current.design }
+                }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 3),
                       spacing: 12) {
-                ForEach(AppIconChoice.allCases) { choice in
+                ForEach(AppIconChoice.choices(in: design)) { choice in
                     AppIconTile(choice: choice, isSelected: choice == current) { use(choice) }
                 }
             }
             .padding(.vertical, 6)
             .disabled(!canSwitch)
-            // On the row and not on the section, which would pass them on to its header and footer as well.
-            .onAppear {
-                canSwitch = UIApplication.shared.supportsAlternateIcons
-                refresh()
-            }
             .alert("The App Icon Was Not Changed", isPresented: $hasFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -101,9 +108,20 @@ private struct AppIconSection: View {
         } header: {
             Text("App Icon")
         } footer: {
-            if !canSwitch {
-                Text("The app icon cannot be changed on this device.")
-            }
+            Text(canSwitch ? "Choose a design, then tap a color to use that icon." : "The app icon cannot be changed on this device.")
+        }
+    }
+
+    /// Segments do not grow with the text size, so very large text gets a menu.
+    @ViewBuilder
+    private var designPicker: some View {
+        let picker = Picker("Icon Design", selection: $design) {
+            ForEach(AppIconDesign.allCases) { Text($0.name).tag($0) }
+        }
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
         }
     }
 
@@ -126,7 +144,7 @@ private struct AppIconSection: View {
     }
 }
 
-/// One app icon with its name. A ring and a checkmark show the one in use.
+/// One app icon with the name of its color. A ring and a checkmark show the one in use.
 private struct AppIconTile: View {
     let choice: AppIconChoice
     let isSelected: Bool
@@ -155,19 +173,20 @@ private struct AppIconTile: View {
                         Image(systemName: "checkmark")
                             .foregroundStyle(.tint)
                     }
-                    Text(choice.name)
+                    Text(choice.color.name)
                         .foregroundStyle(.primary)
                 }
                 .font(.caption)
                 .fontWeight(isSelected ? .semibold : .regular)
                 .lineLimit(1)
+                .minimumScaleFactor(0.5) // Large text on a narrow iPhone.
             }
             .padding(4)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(choice.name) App Icon")
+        .accessibilityLabel("\(choice.design.name) \(choice.color.name) App Icon")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

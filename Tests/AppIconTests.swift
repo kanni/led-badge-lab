@@ -2,15 +2,26 @@ import XCTest
 
 final class AppIconTests: XCTestCase {
     func testNamesMatchTheAssetCatalog() {
-        XCTAssertEqual(AppIconChoice.allCases.map { $0.alternateName },
-                       [nil, "AppIcon-Red", "AppIcon-Green", "AppIcon-Blue", "AppIcon-Purple", "AppIcon-White"])
-        XCTAssertEqual(AppIconChoice.yellow.previewName, "IconPreview-Yellow")
+        XCTAssertEqual(AppIconDesign.allCases.map { $0.name }, ["Studio", "Fabric", "Denim", "Olive"])
+        XCTAssertEqual(AppIconChoice.choices(in: .studio).map { $0.alternateName },
+                       [nil, "AppIcon-Studio-Red", "AppIcon-Studio-Green", "AppIcon-Studio-Blue", "AppIcon-Studio-Purple", "AppIcon-Studio-White"])
+        XCTAssertEqual(AppIconChoice(design: .denim, color: .yellow).alternateName, "AppIcon-Denim-Yellow")
+        XCTAssertEqual(AppIconChoice.main.previewName, "IconPreview-Studio-Yellow")
+    }
+
+    func testEveryIconHasItsOwnName() {
+        XCTAssertEqual(AppIconChoice.all.count, 24)
+        XCTAssertEqual(Set(AppIconChoice.all.map { $0.alternateName }).count, 24)
+        XCTAssertEqual(Set(AppIconChoice.all.map { $0.previewName }).count, 24)
+        XCTAssertEqual(AppIconChoice.all.filter { $0.alternateName == nil }, [.main])
     }
 
     func testTheSystemsNameLeadsBackToTheChoice() {
-        for choice in AppIconChoice.allCases {
+        for choice in AppIconChoice.all {
             XCTAssertEqual(AppIconChoice(alternateName: choice.alternateName), choice)
         }
-        XCTAssertNil(AppIconChoice(alternateName: "AppIcon-Plaid"))
+        for name in ["", "AppIcon", "AppIcon-Red", "AppIcon-Studio-Yellow", "AppIcon-Denim-Plaid"] {
+            XCTAssertNil(AppIconChoice(alternateName: name), name)
+        }
     }
 }
