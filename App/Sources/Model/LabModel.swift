@@ -22,6 +22,7 @@ enum SheetKind: String, Identifiable {
     case shapes
     case fonts
     case designs
+    case settings
 
     var id: String { rawValue }
 }

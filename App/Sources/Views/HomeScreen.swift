@@ -136,7 +136,7 @@ struct SharedDesignFile: Transferable {
     }
 }
 
-/// Everything that is not needed all the time: keeping, sharing, copying and how to send.
+/// Everything that is not needed all the time: keeping, sharing, copying and the settings.
 struct MoreMenu: View {
     let model: LabModel
 
@@ -174,19 +174,11 @@ struct MoreMenu: View {
                 }
             }
             Section {
-                Picker(selection: Binding(get: { model.ledTint }, set: { model.setLEDTint($0) })) {
-                    ForEach(LEDTint.allCases) { Text($0.name).tag($0) }
+                Button {
+                    model.sheet = .settings
                 } label: {
-                    Label("LED Color in Preview", systemImage: "paintpalette")
+                    Label("Settings…", systemImage: "gearshape")
                 }
-                .pickerStyle(.menu)
-                Picker(selection: Binding(get: { model.careful }, set: { model.setCareful($0) })) {
-                    Text("Fast").tag(false)
-                    Text("Careful").tag(true)
-                } label: {
-                    Label("Sending", systemImage: "antenna.radiowaves.left.and.right")
-                }
-                .pickerStyle(.menu)
             }
         } label: {
             Label("More", systemImage: "ellipsis.circle")

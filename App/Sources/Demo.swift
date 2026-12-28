@@ -58,6 +58,7 @@ enum Demo {
         case "shapes": model.sheet = .shapes
         case "fonts": model.sheet = .fonts
         case "designs", "designs-empty": model.sheet = .designs
+        case "settings": model.sheet = .settings
         case "sending": model.send.show(.working, "Sending 42%", progress: 0.42)
         case "done": model.send.show(.done, "All packets sent.")
         case "denied":

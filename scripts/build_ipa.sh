@@ -23,6 +23,13 @@ app="build/DerivedData/Build/Products/Release-iphoneos/LEDFunctionLab.app"
 for file in LEDFunctionLab Info.plist Assets.car; do
   [ -e "$app/$file" ] || { echo "The built app is missing $file" >&2; exit 1; }
 done
+for set in App/Assets.xcassets/AppIcon-*.appiconset; do
+  icon=$(basename "$set" .appiconset)
+  for key in CFBundleIcons CFBundleIcons~ipad; do
+    /usr/libexec/PlistBuddy -c "Print :$key:CFBundleAlternateIcons:$icon" "$app/Info.plist" >/dev/null \
+      || { echo "The built app does not offer the icon $icon ($key)" >&2; exit 1; }
+  done
+done
 
 cp -R "$app" build/Payload/
 (cd build && zip -qry LEDFunctionLab-unsigned.ipa Payload)

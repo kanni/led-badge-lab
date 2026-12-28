@@ -50,6 +50,7 @@ struct RootView: View {
             case .shapes: ShapesSheet(model: model)
             case .fonts: FontsSheet(model: model)
             case .designs: DesignsSheet(model: model)
+            case .settings: SettingsSheet(model: model)
             }
         }
         .sheet(isPresented: $sender.isChoosing, onDismiss: { sender.pickerDismissed() }) {

@@ -32,18 +32,18 @@ look() { # device appearance text-size
 prepare "$phone"
 look "$phone" light large
 WAIT=8 shot "$phone" phone-home home
-for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty sending done denied still text textTwo adjustText fonts presetsText red green blue purple white; do
+for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty settings sending done denied still text textTwo adjustText fonts presetsText red green blue purple white; do
   shot "$phone" "phone-$screen" "$screen"
 done
 shot "$phone" phone-landscape-home3d home3d -demoLandscape
 
 look "$phone" dark large
-for screen in home adjust3d scope designs presets3d; do
+for screen in home adjust3d scope designs settings presets3d; do
   shot "$phone" "phone-dark-$screen" "$screen"
 done
 
 look "$phone" light accessibility-large
-for screen in home layer adjust3d; do
+for screen in home layer adjust3d settings; do
   shot "$phone" "phone-largetext-$screen" "$screen"
 done
 look "$phone" light large
@@ -54,6 +54,7 @@ if [ -n "$pad" ]; then
   look "$pad" light large
   WAIT=8 shot "$pad" ipad-home home
   shot "$pad" ipad-adjust3d adjust3d
+  shot "$pad" ipad-settings settings
   shot "$pad" ipad-landscape-scope scope -demoLandscape
   look "$pad" dark large
   shot "$pad" ipad-dark-designs designs

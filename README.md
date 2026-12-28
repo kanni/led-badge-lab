@@ -98,9 +98,9 @@ siboot asks for your Apple Account password. Only enter it in siboot from the of
 
 This replaces every message on the badge. The app sends pictures and text only and never changes the badge's firmware. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
 
-If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **More** menu (the circle with three dots) and set **Sending** to **Careful**.
+If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **More** menu (the circle with three dots), choose **Settings…** and set **Sending** to **Careful**.
 
-The same menu keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
+The **More** menu also keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
 
 ## Build it yourself
 
