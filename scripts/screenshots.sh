@@ -1,11 +1,11 @@
 #!/bin/bash
 # Takes screenshots of a development build in the iOS simulator, into build/shots.
-# Usage: scripts/screenshots.sh path/to/LEDFunctionLab.app <phone id> [<small phone id>] [<iPad id>]
+# Usage: scripts/screenshots.sh path/to/LEDFunctionLab.app <iPhone simulator id> [<iPad simulator id>]
 # The app opens straight on one screen with fixed content, see App/Sources/Demo.swift.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-app="$1"; phone="$2"; small="${3:-}"; pad="${4:-}"
+app="$1"; phone="$2"; pad="${3:-}"
 bundle=com.example.ledfunctionlab
 out=build/shots
 mkdir -p "$out"
@@ -31,7 +31,7 @@ look() { # device appearance text-size
 
 prepare "$phone"
 look "$phone" light large
-WAIT=7 shot "$phone" phone-home home
+WAIT=8 shot "$phone" phone-home home
 for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty sending done denied still; do
   shot "$phone" "phone-$screen" "$screen"
 done
@@ -48,22 +48,16 @@ for screen in home layer adjust3d; do
 done
 look "$phone" light large
 
-if [ -n "$small" ]; then
-  prepare "$small"
-  look "$small" light large
-  WAIT=7 shot "$small" small-home home
-  shot "$small" small-home3d home3d
-  shot "$small" small-layer layer
-fi
-
 if [ -n "$pad" ]; then
+  xcrun simctl shutdown "$phone" >/dev/null 2>&1 || true # One simulator at a time is all a small machine can carry.
   prepare "$pad"
   look "$pad" light large
-  WAIT=7 shot "$pad" ipad-home home
+  WAIT=8 shot "$pad" ipad-home home
   shot "$pad" ipad-adjust3d adjust3d
   shot "$pad" ipad-landscape-scope scope -demoLandscape
   look "$pad" dark large
   shot "$pad" ipad-dark-designs designs
+  look "$pad" light large
 fi
 
-ls -la "$out"
+ls "$out" | wc -l

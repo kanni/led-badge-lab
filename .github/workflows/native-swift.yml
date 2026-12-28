@@ -19,7 +19,7 @@ permissions:
 jobs:
   check:
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 18
     env:
       PROJECT: LEDFunctionLab.xcodeproj
       SCHEME: LEDFunctionLab
@@ -30,9 +30,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Tools and simulators
         run: |
-          mkdir -p build/logs build/shots
           xcodebuild -version
-          xcrun simctl list devices available > build/logs/simulators.txt
           python3 - <<'PY' >> "$GITHUB_ENV"
           import json, subprocess
           data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
@@ -49,25 +47,38 @@ jobs:
                       if n == name:
                           return udid
               return ""
-          print("PHONE=" + (pick(["iPhone 18 Pro", "iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro", "iPhone 16"]) or (devices[0][2] if devices else "")))
-          print("SMALL=" + pick(["iPhone 17e", "iPhone 16e", "iPhone SE (3rd generation)"]))
+          # The smallest current iPhone: if the screens fit there, they fit on the larger ones.
+          print("PHONE=" + (pick(["iPhone 17e", "iPhone 16e", "iPhone 17", "iPhone 18 Pro"]) or (devices[0][2] if devices else "")))
           print("PAD=" + pick(["iPad (A16)", "iPad Air 11-inch (M4)", "iPad Air 11-inch (M3)", "iPad mini (A17 Pro)"]))
           PY
-      - name: Start the simulators
-        if: env.BUILD_ONLY != 'true'
-        run: |
-          for id in "$PHONE" "$SMALL" "$PAD"; do
-            [ -n "$id" ] && (nohup xcrun simctl boot "$id" >/dev/null 2>&1 &)
-          done
       - name: Generate the project
         run: |
           command -v xcodegen || brew install xcodegen
           xcodegen generate
+      # First, and before any simulator runs: starting a simulator keeps this small machine busy for minutes.
+      - name: Build the unsigned IPA
+        id: ipa
+        if: env.BUILD_ONLY != 'true'
+        continue-on-error: true
+        run: |
+          status=0
+          bash scripts/build_ipa.sh > /tmp/ipa-build.log 2>&1 || status=$?
+          tail -n 40 /tmp/ipa-build.log | cut -c1-900
+          mkdir -p build/logs build/shots && cp /tmp/ipa-build.log build/logs/
+          if [ "$IPA_IN_LOG" = true ] && [ -f build/LEDFunctionLab-unsigned.ipa ]; then
+            ls -l build/LEDFunctionLab-unsigned.ipa
+            shasum -a 256 build/LEDFunctionLab-unsigned.ipa
+            echo "IPA-BEGIN"
+            base64 -b 120 -i build/LEDFunctionLab-unsigned.ipa
+            echo "IPA-END"
+          fi
+          exit $status
       - name: Build the app for the simulator
         id: app
         continue-on-error: true
         run: |
           set -o pipefail
+          mkdir -p build/logs build/shots
           xcodebuild build -quiet -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
             -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath "$DD" 2>&1 | tee build/logs/app-build.log
@@ -84,6 +95,7 @@ jobs:
         if: env.BUILD_ONLY != 'true' && steps.testbuild.outcome == 'success'
         continue-on-error: true
         run: |
+          xcrun simctl bootstatus "$PHONE" -b > /dev/null
           xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -destination "id=$PHONE" \
             -derivedDataPath "$DD" > build/logs/tests.log 2>&1 || true
           grep -E "GOLDEN|error:|: error|failed|Executed|\*\* TEST" build/logs/tests.log | cut -c1-900 | head -150 || true
@@ -91,7 +103,7 @@ jobs:
       - name: Take screenshots
         if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
         run: |
-          bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$SMALL" "$PAD"
+          bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$PAD"
           cd build/shots
           for f in *.png; do
             sips -s format jpeg -s formatOptions 60 -Z 1000 "$f" --out "/tmp/${f%.png}.jpg" >/dev/null 2>&1 || continue
@@ -99,25 +111,6 @@ jobs:
             base64 -b 120 -i "/tmp/${f%.png}.jpg"
             echo "SHOT-END"
           done
-      - name: Build the unsigned IPA
-        id: ipa
-        if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
-        continue-on-error: true
-        run: |
-          # The build script starts with an empty build folder, so the logs and screenshots step aside.
-          mv build/logs /tmp/logs && mv build/shots /tmp/shots
-          status=0
-          bash scripts/build_ipa.sh > /tmp/logs/ipa-build.log 2>&1 || status=$?
-          tail -n 40 /tmp/logs/ipa-build.log | cut -c1-900
-          mkdir -p build && mv /tmp/logs build/logs && mv /tmp/shots build/shots
-          if [ "$IPA_IN_LOG" = true ] && [ -f build/LEDFunctionLab-unsigned.ipa ]; then
-            ls -l build/LEDFunctionLab-unsigned.ipa
-            shasum -a 256 build/LEDFunctionLab-unsigned.ipa
-            echo "IPA-BEGIN"
-            base64 -b 120 -i build/LEDFunctionLab-unsigned.ipa
-            echo "IPA-END"
-          fi
-          exit $status
       - uses: actions/upload-artifact@v6
         if: always()
         with:
