@@ -1,5 +1,7 @@
 name: Build IPA
 
+# Updates the latest-build release. If the native-swift branch has already built and tested the same app files,
+# that IPA is published as it is. Otherwise, and when started by hand, the app is tested and built here.
 on:
   workflow_dispatch:
   push:
@@ -7,6 +9,8 @@ on:
     paths-ignore:
       - "**.md"
       - ".gitignore"
+      - "docs/**"
+      - "LICENSE"
 
 # macOS minutes cost more in private repositories, so a newer run replaces an older one.
 concurrency:
@@ -17,7 +21,44 @@ permissions:
   contents: write # To attach the IPA to the release.
 
 jobs:
+  reuse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      done: ${{ steps.copy.outputs.done }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IPA: LEDFunctionLab-unsigned.ipa
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+      - name: Look for a tested build of the same app files
+        id: copy
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          build() { echo "$1 The app is built again."; exit 0; }
+          notes=$(gh release view native-swift-preview --json body --jq .body) || build "There is no preview build."
+          grep -q "Tests: success" <<< "$notes" || build "The preview build did not pass its tests."
+          built=$(grep -oE "commit [0-9a-f]{40}" <<< "$notes" | cut -d' ' -f2) || build "The preview build names no commit."
+          git cat-file -e "$built^{commit}" 2>/dev/null || build "The commit of the preview build is not known here."
+          git diff --quiet "$built" HEAD -- App Tests project.yml scripts/build_ipa.sh || build "The app files differ from the preview build."
+          gh release download native-swift-preview --pattern "$IPA" || build "The preview build has no IPA."
+          sha256sum "$IPA"
+          gh release view latest-build >/dev/null 2>&1 || build "There is no latest-build release yet."
+          gh release upload latest-build "$IPA" --clobber
+          gh release edit latest-build --prerelease --title "Latest build" \
+            --notes "Unsigned IPA. Sign it when installing, see README. Built and tested from ${built}. The app files in ${GITHUB_SHA} are the same."
+          gh api --silent --method PATCH "repos/${GH_REPO}/git/refs/tags/latest-build" -f sha="$GITHUB_SHA" -F force=true \
+            || echo "::warning::The latest-build tag still points at an older commit. The IPA itself is new."
+          echo "done=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.done != 'true' }}
     # The image with the newest Xcode, so that the app gets the current system look.
     runs-on: xcode-27
     timeout-minutes: 25
