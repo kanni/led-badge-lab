@@ -1,0 +1,51 @@
+name: LEDFunctionLab
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  LEDFunctionLab:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ledfunctionlab
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        # Leaves room for tools such as siboot to add a signature to the unsigned app.
+        OTHER_LDFLAGS: "$(inherited) -Wl,-headerpad,0x1000"
+  # Checks the size and format rules. Runs on the simulator without the app.
+  PacketTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+      - path: App/Sources/BadgePacket.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ledfunctionlab.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  LEDFunctionLab:
+    build:
+      targets:
+        LEDFunctionLab: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - PacketTests
+    archive:
+      config: Release

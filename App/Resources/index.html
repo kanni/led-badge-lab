@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LED function lab</title>
+<meta name="claude:search" content="Math playground for 44 by 11 Bluetooth LED name badges. Stack functions such as waves, rings, noise, cells and bit patterns as layers, combine them, edit their formulas and move sliders to generate still images or looping animations. Shows the raw signal and an oscilloscope view beside the badge. Orange instrument look with a black screen.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ff6a2b,#451a07);--ink:light-dark(#161412,#f6e9e2);--panel:light-dark(#fff,#151311);--soft:light-dark(#ecebe7,#2a2623);--line:light-dark(#84807a,#8a7f78);--key:light-dark(#161412,#ff8a55);--on:light-dark(#fff,#1d0b02);--bad:light-dark(#b3141c,#ff8f8f);--mono:"IBM Plex Mono",ui-monospace,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+h1{font:600 clamp(32px,7vw,44px)/1.05 var(--mono);letter-spacing:-.04em;margin:0}h2{font-size:19px;margin:0 0 12px}p{margin:0 0 12px}
+button,select,input[type=text],textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:6px;min-height:44px;padding:8px 13px}
+select,input[type=text],textarea{border-color:var(--line);width:100%}textarea{font-family:var(--mono);resize:vertical;height:78px;line-height:1.4}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.4}button[aria-pressed=true]{background:var(--key);color:var(--on)}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--key);margin:0;height:32px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--key);margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.wrap{max-width:1160px;margin:auto;padding-inline:16px}canvas{display:block;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.stick{position:sticky;top:0;z-index:5;background:var(--bg);padding-block:8px 10px}
+.case{background:#121212;border-radius:12px;padding:clamp(8px,1.6vw,18px);max-width:860px;margin:auto}
+#info{margin:8px auto 0;max-width:860px;font:14px/1.45 var(--mono)}
+.bar{padding-block:4px 18px}.bar button{background:light-dark(#fff,#6b2b0e)}
+</style>
+<header class="wrap" style="padding-block:22px 10px"><h1>LED function lab</h1></header>
+<div class="stick"><div class="wrap"><div class="case"><canvas id="led" role="img" aria-label="Badge preview"></canvas></div><p id="info"></p></div></div>
+<div class="wrap bar row"><button id="surprise">Random patch</button><button id="vary">Nudge sliders</button><button id="undo">Undo</button><button id="play">Pause</button></div>
+<style>
+main{background:var(--panel);padding-block:26px 48px}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-bottom:26px}
+.pick button{padding:7px;font-size:14px;line-height:1.2;width:100%}.pick canvas{background:#121212;border-radius:4px;margin-bottom:6px;aspect-ratio:4}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 32px;align-items:start}
+#layers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-bottom:14px}
+.lay{border:1.5px solid var(--line);border-radius:10px;padding:12px}.lay.off{opacity:.55}
+.lay .hd{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:6px;align-items:center;margin-bottom:10px}.lay .hd button{padding:0;width:44px}
+.ctl{display:grid;grid-template-columns:1fr auto;column-gap:10px;margin-bottom:6px;font-weight:600}.ctl b{font-family:var(--mono)}
+.ctl output{font:400 15px var(--mono)}.ctl input,.ctl select,.ctl textarea{grid-column:1/-1;font-weight:400}
+.err{color:var(--bad);font-size:14px;margin:4px 0 0;min-height:0}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}
+.scr{background:#121212;border-radius:10px;overflow:hidden;margin-bottom:8px}#scope{touch-action:none;cursor:ns-resize}
+.note{font-size:15px}code{font-family:var(--mono);font-size:.93em;overflow-wrap:anywhere}
+#send{background:var(--key);color:var(--on);width:100%;min-height:54px;font-size:18px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:15px}dt{font-family:var(--mono)}dd{margin:0}
+</style>
+<main><div class="wrap">
+<h2>Start from a patch</h2><div id="patches" class="pick"></div>
+<h2>Layers</h2><p class="note">Each layer is a function of position and time. They are combined from first to last.</p>
+<div id="layers"></div><div class="row" style="margin-bottom:28px"><button id="add">Add a layer</button></div>
+<div class="cols">
+<section><h2>Signal</h2><div class="scr"><canvas id="field" role="img" aria-label="Raw signal"></canvas></div><div class="scr"><canvas id="scope" aria-label="Signal along one row, with the level line"></canvas></div>
+<p class="note">Top: the raw signal, bright is high. Below: its value along one row. Drag up or down to move the dashed level.</p><div id="g-scan"></div></section>
+<section><h2>Signal to LEDs</h2><div id="g-out"></div></section>
+<section><h2>Space</h2><div id="g-space"></div></section>
+<section><h2>Time</h2><div id="g-time"></div></section>
+<section><h2>Save or send</h2><p id="how">Turn the badge on, then press its top button briefly so it shows the Bluetooth symbol. Sending replaces every message on the badge.</p>
+<button id="send">Send to badge</button><p id="status" role="status" style="margin:10px 0"></p><div id="rawbox" hidden><label for="raw" style="font-weight:600">Badge Magic JSON</label><textarea id="raw" readonly spellcheck="false" style="width:100%;height:96px;font:14px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea><button id="rawcopy" style="margin:6px 0 14px">Copy this text</button></div><label class="ctl" for="fname">File name<input id="fname" type="text" maxlength="60" value="Function"></label>
+<div class="row"><button id="json">Save JSON</button><button id="cjson">Copy JSON</button><button id="code">Copy for the badge editor</button></div></section>
+<section><h2>Kept patches</h2><p>These stay in this browser.</p><button id="keep">Keep this one</button><div id="favs" class="pick" style="margin-top:12px"></div></section>
+</div>
+<details style="margin-top:24px"><summary>Formula reference</summary>
+<p>Write any expression. Values above the level light an LED, and most functions swing between -1 and 1.</p>
+<dl><dt>x, y</dt><dd>Position from the centre: x from -21.5 to 21.5, y from -5 to 5</dd><dt>u, v</dt><dd>The same, scaled to -1 to 1</dd><dt>r, th</dt><dd>Distance and angle from the centre</dd><dt>t</dt><dd>Time, 0 to 1 over the loop. Use tau*t with whole multiples for a clean loop</dd><dt>a, b, c, d</dt><dd>The four sliders of the layer</dd><dt>pi, tau</dt><dd>3.14159 and 6.28318</dd></dl>
+<p>Operators: <code>+ - * / % ^ &lt; &gt; &lt;= &gt;= == != &amp;&amp; || ! ?:</code></p>
+<p>Functions: <code id="fnlist"></code></p>
+<p class="note"><code>noise(x, y, z, p)</code> repeats every p steps of z. <code>cells(x, y, t)</code> is the distance to the nearest drifting point. <code>rnd(x, y, z)</code> is a fixed random number for each whole position.</p></details>
+</div></main>
+<style>
+/* iOS app: added by scripts/patch_web.py */
+html.native{-webkit-text-size-adjust:100%;touch-action:manipulation}
+html.native #raw{font-size:16px!important} /* below 16px iOS zooms in when the field gets focus */
+@media (max-height:480px){html.native .case{max-width:440px}} /* phone on its side: keep the sticky preview small */
+@supports not (color:light-dark(#000,#fff)){
+:root{--bg:#ff6a2b;--ink:#161412;--panel:#fff;--soft:#ecebe7;--line:#84807a;--key:#161412;--on:#fff;--bad:#b3141c}
+.bar button{background:#fff}
+@media (prefers-color-scheme:dark){
+:root{--bg:#451a07;--ink:#f6e9e2;--panel:#151311;--soft:#2a2623;--line:#8a7f78;--key:#ff8a55;--on:#1d0b02;--bad:#ff8f8f}
+.bar button{background:#6b2b0e}
+}}
+</style>
+<script>
+/* LED Lab iOS bridge. Does nothing in a normal browser. */
+(()=>{
+  const port=window.webkit?.messageHandlers?.ledlab;
+  if(!port)return;
+  document.documentElement.classList.add('native');
+  let next=1;const open=new Map;
+  const call=(cmd,body={},onStatus)=>new Promise((resolve,reject)=>{
+    const id=next++;open.set(id,{resolve,reject,onStatus});
+    try{port.postMessage({id,cmd,...body})}catch(e){open.delete(id);reject(e)}
+  });
+  // Swift calls this with {id, type: 'status' | 'done' | 'error', message, code}
+  window.__ledLabEvent=ev=>{
+    const c=open.get(ev.id);if(!c)return;
+    if(ev.type==='status'){c.onStatus?.(ev.message);return}
+    open.delete(ev.id);
+    if(ev.type==='done')c.resolve(ev.message||'');
+    else c.reject(Object.assign(Error(ev.message||'Something went wrong.'),{code:ev.code||'failed'}));
+  };
+  const base64=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)};
+  window.LabNative={
+    send:(bytes,onStatus)=>call('send',{data:base64(bytes)},onStatus),
+    cancel:()=>call('cancel'),
+    copy:text=>call('copy',{text}),
+    save:(name,text)=>call('save',{name,text}),
+    openSettings:()=>call('settings')
+  };
+})();
+</script>
+<script>
+/*CORE*/
+const W=44,H=11,MAXF=40,TAU=2*Math.PI,AFPS=[1.2,1.3,2,2.4,2.8,4.5,7.5,15].map(v=>v*2.5); // speed 1 measured on a real badge, the rest scaled
+const hash=(i,j,k=0)=>{let h=Math.imul(i|0,374761393)^Math.imul(j|0,668265263)^Math.imul((k|0)+11,1274126177);h=Math.imul(h^h>>>13,1103515245);h=Math.imul(h^h>>>16,2246822519);return((h^h>>>15)>>>0)/4294967296};
+const md=(a,b)=>b?a-b*Math.floor(a/b):0,cl=(v,a,b)=>Math.min(b,Math.max(a,v)),sm=v=>v*v*(3-2*v);
+function noise(x,y=0,z=0,p=0){const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z),a=sm(x-i),b=sm(y-j),c=sm(z-k),q=p>=1?Math.round(p):0,K=n=>q?md(n,q):n,L=n=>{const h=(m,o)=>hash(m,o,K(n));return(h(i,j)*(1-a)+h(i+1,j)*a)*(1-b)+(h(i,j+1)*(1-a)+h(i+1,j+1)*a)*b};return L(k)*(1-c)+L(k+1)*c}
+function cells(x,y,t=0){const i=Math.floor(x),j=Math.floor(y);let m=9;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const X=i+a+.5+.4*Math.sin(TAU*(t+hash(i+a,j+b,1))),Y=j+b+.5+.4*Math.cos(TAU*(t+hash(i+a,j+b,2)));m=Math.min(m,Math.hypot(x-X,y-Y))}return m}
+const FN={sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan,atan2:Math.atan2,abs:Math.abs,sign:Math.sign,floor:Math.floor,ceil:Math.ceil,round:Math.round,sqrt:v=>Math.sqrt(Math.max(0,v)),exp:Math.exp,log:Math.log,pow:Math.pow,hypot:(a,b=0)=>Math.hypot(a,b),min:Math.min,max:Math.max,mod:md,fract:v=>v-Math.floor(v),clamp:(v,a=0,b=1)=>cl(v,a,b),mix:(a,b,k)=>a+(b-a)*k,step:(e,v)=>v>=e?1:0,smooth:(a,b,v)=>sm(cl((v-a)/((b-a)||1),0,1)),rad:v=>v*TAU/360,tri:v=>4*Math.abs(v-Math.floor(v+.5))-1,saw:v=>2*(v-Math.floor(v+1e-9))-1,bxor:(a,b)=>a^b,band:(a,b)=>a&b,bor:(a,b)=>a|b,noise,cells,rnd:(a,b=0,c=0)=>hash(Math.floor(a+1e-6),Math.floor(b+1e-6),Math.floor(c+1e-6))};
+const VARS=['x','y','u','v','r','th','t','a','b','c','d'],CONST={pi:Math.PI,tau:TAU,e:Math.E};
+function compile(src){ // small expression language, never runs page code
+  if(src.length>300)throw Error('Keep the formula under 300 characters.');
+  const tk=src.match(/\d*\.?\d+(?:e[+-]?\d+)?|[a-z_]\w*|&&|\|\||[<>=!]=|[-+*\/%^<>!?:(),]|\S/gi)||[];let i=0;
+  const bad=m=>{throw Error(m)},need=c=>{if(tk[i]!==c)bad(tk[i]===undefined?`The formula stops early, "${c}" is missing.`:`Expected "${c}" before "${tk[i]}".`);i++};
+  const bin=(next,ops)=>()=>{let l=next();while(Object.hasOwn(ops,tk[i]??'')){const f=ops[tk[i++]],a=l,b=next();l=e=>f(a(e),b(e))}return l};
+  const atom=()=>{const s=tk[i++];if(s===undefined)bad('The formula stops early.');
+    if(/^[\d.]/.test(s)){const v=parseFloat(s);if(Number.isNaN(v))bad(`"${s}" is not a number.`);return()=>v}
+    if(s==='('){const q=tern();need(')');return q}
+    if(/^[a-z_]/i.test(s)){
+      if(tk[i]==='('){if(!Object.hasOwn(FN,s))bad(`There is no function "${s}".`);i++;const g=[];if(tk[i]!==')'){g.push(tern());while(tk[i]===','){i++;g.push(tern())}}need(')');const f=FN[s];if(!g.length)bad(`${s}() needs a value.`);
+        return g.length===1?e=>f(g[0](e)):g.length===2?e=>f(g[0](e),g[1](e)):e=>f(...g.map(q=>q(e)))}
+      if(Object.hasOwn(CONST,s)){const v=CONST[s];return()=>v}if(VARS.includes(s))return e=>e[s];bad(Object.hasOwn(FN,s)?`${s} needs brackets, like ${s}(x).`:`"${s}" is not known here.`)}
+    bad(`"${s}" does not fit here.`)};
+  const pw=()=>{const l=atom();if(tk[i]==='^'){i++;const q=un();return e=>Math.pow(l(e),q(e))}return l};
+  const un=()=>{if(tk[i]==='-'){i++;const q=un();return e=>-q(e)}if(tk[i]==='+'){i++;return un()}if(tk[i]==='!'){i++;const q=un();return e=>q(e)?0:1}return pw()};
+  const mul=bin(un,{'*':(a,b)=>a*b,'/':(a,b)=>b?a/b:0,'%':md}),add=bin(mul,{'+':(a,b)=>a+b,'-':(a,b)=>a-b}),
+   cmp=bin(add,{'<':(a,b)=>+(a<b),'>':(a,b)=>+(a>b),'<=':(a,b)=>+(a<=b),'>=':(a,b)=>+(a>=b),'==':(a,b)=>+(a===b),'!=':(a,b)=>+(a!==b)}),and=bin(cmp,{'&&':(a,b)=>a&&b?1:0}),or=bin(and,{'||':(a,b)=>a||b?1:0});
+  let depth=0;function tern(){if(++depth>60)bad('Too many nested brackets.');const c=or();let q=c;if(tk[i]==='?'){i++;const a=tern();need(':');const b=tern();q=e=>c(e)?a(e):b(e)}depth--;return q}
+  if(!tk.length)bad('Type a formula.');const f=tern();if(i<tk.length)bad(`"${tk[i]}" does not fit here.`);
+  return e=>{const v=+f(e);return Number.isFinite(v)?v:0}}
+// functions a layer can start from: [slider name, min, max, step, start, random low, random high]
+const cy=(n='Cycles per loop',d=1)=>[n,-4,4,1,d,-2,2];
+const FX={
+ wave:{n:'Sine wave',s:'sin(tau*((x*cos(rad(b)) + y*sin(rad(b)))/a - c*t) + d)',p:[['Wave length',2,60,.5,18,8,34],['Angle',-90,90,1,20,-90,90],cy(),['Phase',0,6.3,.1,0,0,6.3]]},
+ rings:{n:'Rings',s:'sin(tau*(hypot(x - c, y*d)/a - b*t))',p:[['Ring spacing',2,40,.5,12,7,22],cy(),['Centre x',-22,22,.5,0,-16,16],['Flatten',.3,3,.1,1,.7,2]]},
+ rays:{n:'Rays',s:'sin(a*atan2(y, x - c) + d*hypot(x - c, y)/5 - tau*b*t)',p:[['Rays',1,12,1,3,1,5],cy(),['Centre x',-22,22,.5,0,-10,10],['Twist',-6,6,.1,2,-3,3]]},
+ noise:{n:'Noise',s:'3*noise(x/a + c, y/b, 4*d*t, 4*d) - 1.5',p:[['Width',1,24,.5,8,4,14],['Height',1,12,.5,4,2,7],['Seed',0,100,1,7,0,100],['Changes per loop',1,4,1,1,1,2]]},
+ cells:{n:'Cells',s:'1 - 2*cells(x/a + b, y/a, c*t)*d',p:[['Cell size',2,20,.5,8,5,12],['Shift',0,50,.5,3,0,50],cy('Drift cycles'),['Sharpness',.5,3,.1,1.2,.9,1.8]]},
+ scope:{n:'Oscilloscope',s:'1 - abs(y - a*sin(tau*(x/b - c*t))*cos(pi*x/88))/d',p:[['Height',0,5,.1,4,2,5],['Wave length',4,60,.5,20,10,40],cy(),['Thickness',.3,6,.1,1,.6,2.5]]},
+ blob:{n:'Moving dot',s:'1 - hypot(x - a*sin(tau*t), y - b*cos(tau*d*t))/c',p:[['Sway x',0,22,.5,15,6,18],['Sway y',0,5,.25,2,0,4],['Radius',1,24,.5,6,3,9],['Vertical cycles',0,5,1,2,0,3]]},
+ shape:{n:'Shape',s:'1 - (abs(x/a)^d + abs(y/b)^d)^(1/d) * (1 + c*sin(tau*t))',p:[['Width',1,30,.5,12,5,20],['Height',1,10,.25,4,2,5],['Pulse',0,.8,.05,.3,0,.5],['Corners',.4,8,.1,2,.6,6]]},
+ checks:{n:'Checks',s:'sign(sin(pi*(x + .25)/a - tau*c*t) * sin(pi*(y + .25)/b - tau*d*t))',p:[['Width',1,16,.5,5,3,9],['Height',1,11,.5,4,2,6],cy('Move x'),cy('Move y',0)]},
+ ramp:{n:'Sawtooth',s:'saw((x*cos(rad(b)) + y*sin(rad(b)))/a - c*t + d)',p:[['Length',2,60,.5,16,8,30],['Angle',-90,90,1,-35,-90,90],cy(),['Phase',0,1,.05,0,0,1]]},
+ bits:{n:'Bit logic',s:'2*mod(bxor(floor(x + 22.01 + 2^a*c*t), floor(y + 5.01 + 2^a*d*t)) * b, 2^a)/(2^a) - 1',p:[['Bits',1,5,1,3,2,4],['Multiplier',1,7,1,1,1,5],cy('Move x'),cy('Move y',0)]},
+ random:{n:'Random pixels',s:'2*rnd(x/b + 50, y/b + 50, floor(mod(a*t + .001, a)) + c*99) - 1',p:[['Changes per loop',1,40,1,10,4,20],['Block size',1,8,1,1,1,3],['Seed',0,50,1,1,0,50],['Not used',0,1,1,0,0,0]]},
+ custom:{n:'My formula',s:'sin(a*x/10 + tau*t) * cos(b*y/5 - tau*t) + c*r/10',p:[['a',-10,10,.1,3,-6,6],['b',-10,10,.1,2,-6,6],['c',-10,10,.1,0,-1,1],['d',-10,10,.1,1,-4,4]]}
+};
+const OPS=['Add','Multiply','Highest','Lowest','Difference','Bend the next layers'];
+const OUT=[['level','Level',-2,2,.02,.3],['gain','Contrast',.2,5,.05,1],['w','Band width',.05,.9,.05,.3],['k','Bands',.25,4,.25,1]],
+ SPACE=[['zoom','Zoom',.3,3,.05,1],['rot','Rotate',-180,180,1,0],['spin','Turns per loop',-2,2,1,0],['px','Move x',-22,22,.5,0],['py','Move y',-6,6,.5,0]],TIME=[['N','Frames',4,MAXF,1,40],['speed','Badge speed',1,8,1,4],['at','Moment',0,.99,.01,0]];
+const SEL={mode:['Above the level','Outline at the level','Repeating bands','Dithered shades'],sym:['None','Left and right','All four sides','Kaleidoscope'],still:['Animation','Still image']};
+const L=(f,v,op=0,amt=1,src)=>({f,v:v||FX[f].p.map(p=>p[4]),op,amt,on:true,src:src||FX[f].s});
+const G0=()=>({level:.3,gain:1,w:.3,k:1,zoom:1,rot:0,spin:0,px:0,py:0,N:40,speed:4,at:0,mode:0,sym:0,still:0,inv:false,row:5});
+const patch=(ls,g)=>({ls,g:{...G0(),...g}});
+const PATCHES={
+ Interference:patch([L('rings',[9,1,-12,1]),L('rings',[9,1,12,1])],{level:.7}),
+ Lava:patch([L('noise',[9,5,12,1]),L('wave',[30,0,1,0],0,.4)],{level:.4}),
+ Vortex:patch([L('rays',[2,1,0,3])],{level:.35}),
+ Liquid:patch([L('noise',[8,4,3,1],5,.9),L('wave',[15,15,1,0])],{level:.5}),
+ 'Bit rain':patch([L('bits',[3,3,0,-1]),L('noise',[4,8,9,1],1,1)],{level:.35}),
+ Membrane:patch([L('cells',[9,3,1,1.3])],{mode:1,level:-.35,w:.25}),
+ Scope:patch([L('scope',[4.5,22,1,.8]),L('scope',[3,11,-1,.8],2,1)],{level:.2}),
+ Kaleido:patch([L('wave',[9,30,1,0]),L('rings',[14,-1,0,1],1,1)],{sym:3,level:.25}),
+ Plasma:patch([L('wave',[24,30,1,0]),L('rings',[20,1,8,1.4]),L('noise',[10,5,4,1])],{mode:2,k:.75,w:.35,level:0}),
+ Pulse:patch([L('shape',[14,4,.6,1]),L('ramp',[8,0,1,0],1,1)],{level:.12}),
+ Halftone:patch([L('wave',[40,10,1,0]),L('wave',[22,70,-1,0],0,.5)],{mode:3,gain:.6,level:.35}),
+ Orbit:patch([L('blob',[15,3,4.5,2]),L('blob',[15,3,4.5,3],2,1)],{sym:0,level:.1,mode:1,w:.22})
+};
+const FNS=new Map,fnOf=l=>{const s=l.src;if(!FNS.has(s)){if(FNS.size>200)FNS.clear();let f;try{f=compile(s)}catch(e){f=()=>0}FNS.set(s,f)}return FNS.get(s)};
+function signal(st){ // -> value(x,y,t) with x 0..43 and y 0..10
+  const g=st.g,ls=st.ls.filter(l=>l.on).map(l=>({f:fnOf(l),op:l.op,m:l.amt,v:l.v})),e={},rot=g.rot*TAU/360;
+  return(px,py,t)=>{let x=px-21.5-g.px,y=py-5-g.py;const q=rot+TAU*g.spin*t;if(q){const c=Math.cos(q),s=Math.sin(q),X=x*c+y*s;y=y*c-x*s;x=X}x/=g.zoom;y/=g.zoom;
+   if(g.sym===1||g.sym===2)x=-Math.abs(x);if(g.sym===2)y=-Math.abs(y);if(g.sym===3){const r=Math.hypot(x,y),w=TAU/6,h=Math.abs(md(Math.atan2(y,x)+w/2,w)-w/2);x=r*Math.cos(h);y=r*Math.sin(h)}
+   let o=0,first=true;e.t=t;
+   for(const l of ls){e.x=x;e.y=y;e.u=x/21.5;e.v=y/5;e.r=Math.hypot(x,y);e.th=Math.atan2(y,x);e.a=l.v[0];e.b=l.v[1];e.c=l.v[2];e.d=l.v[3];const v=l.f(e);
+    if(l.op===5){x+=v*l.m*6;y+=v*l.m*3;continue}const w=v*l.m;if(first){o=w;first=false;continue}
+    o=l.op===0?o+w:l.op===1?o*w:l.op===2?Math.max(o,w):l.op===3?Math.min(o,w):Math.abs(o-w)-.5}
+   return o*g.gain}}
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const lit=(v,x,y,g)=>(g.mode===0?v>g.level:g.mode===1?Math.abs(v-g.level)<g.w:g.mode===2?FN.fract((v-g.level)*g.k+1e-9)<g.w:(v-g.level+1)/2>(BAYER[(y&3)*4+(x&3)]+.5)/16)!==g.inv;
+function frameAt(st,t){const f=signal(st);return Array.from({length:W},(_,x)=>{let q=0;for(let y=0;y<H;y++)if(lit(f(x,y,t),x,y,st.g))q|=1<<y;return q})}
+const frames=st=>st.g.still?[frameAt(st,st.g.at)]:Array.from({length:st.g.N},(_,n)=>frameAt(st,n/st.g.N));
+const share=fs=>fs.reduce((a,f)=>a+f.reduce((q,v)=>{while(v){q+=v&1;v>>=1}return q},0),0)/(fs.length*W*H);
+const hex=b=>b.toString(16).padStart(2,'0');
+function blocks(px){const c=[];for(let i=0;i<px.length;i+=W)c.push(...px.slice(i,i+W),0,0,0,0);const o=[];for(let i=0;i<c.length;i+=8){const q=[];for(let r=0;r<H;r++){let b=0;for(let k=0;k<8;k++)if(c[i+k]>>r&1)b|=128>>k;q.push(b)}o.push(q)}return o}
+const message=(fs,g)=>[fs.flat(),[1,1,1,1].flatMap(()=>fs[fs.length-1])].map((px,i)=>({px,speed:g.speed,mode:g.still&&!i?4:5})); // the second, still message absorbs garbling some badges add at the end
+const toBM=ms=>({messages:ms.map(m=>({text:blocks(m.px).map(b=>b.map(hex).join('')),flash:false,marquee:false,speed:'0x'+hex((m.speed-1)<<4),mode:'0x'+hex(m.mode),invert:false}))});
+function encode(ms,d=new Date()){const h=new Array(64).fill(0),body=[];[119,97,110,103].forEach((x,i)=>h[i]=x);ms.forEach((m,i)=>{const b=blocks(m.px);h[8+i]=(m.speed-1)<<4|m.mode;h[16+2*i]=b.length>>8;h[17+2*i]=b.length&255;body.push(...b.flat())});
+  [d.getFullYear()%256,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()].forEach((x,i)=>h[38+i]=x);const a=h.concat(body);while(a.length%16)a.push(0);return Uint8Array.from(a)}
+/*END*/
+{
+const $=i=>document.getElementById(i),KEY='led-lab-1',copyOf=o=>JSON.parse(JSON.stringify(o)),esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function clean(o){const num=(v,a,b,d)=>Number.isFinite(v)&&v>=a&&v<=b?v:d,int=(v,n,d=0)=>Number.isInteger(v)&&v>=0&&v<n?v:d,d=G0(),g={...d},i=o?.g||{};
+  for(const c of[...OUT,...SPACE,...TIME])g[c[0]]=num(i[c[0]],c[2],c[3],d[c[0]]);g.N=Math.round(g.N);g.speed=Math.round(g.speed);for(const k in SEL)g[k]=int(i[k],SEL[k].length);g.inv=i.inv===true;g.row=int(i.row,H,5);
+  const ls=(Array.isArray(o?.ls)?o.ls:[]).slice(0,6).filter(l=>l&&Object.hasOwn(FX,l.f)).map(l=>{let src=FX[l.f].s;if(typeof l.src==='string')try{compile(l.src);src=l.src}catch(e){}return{f:l.f,src,v:FX[l.f].p.map((p,j)=>num(l.v?.[j],p[1],p[2],p[4])),op:int(l.op,OPS.length),amt:num(l.amt,-2,2,1),on:l.on!==false}});
+  return{ls:ls.length?ls:[L('wave')],g}}
+let S=copyOf(PATCHES.Interference),F=[],undo=[],favs=[],playing=!matchMedia('(prefers-reduced-motion:reduce)').matches,t0=performance.now(),held=0,editing=null,sending=false;
+const snap=()=>{undo.push(JSON.stringify(S));if(undo.length>60)undo.shift();$('undo').disabled=false};
+function save(){try{localStorage.setItem(KEY,JSON.stringify({S,favs}))}catch(e){}window.claude?.hot?.snapshot?.(()=>({S,favs}))}
+function calc(){F=frames(S);const g=S.g,p=Math.round(share(F)*100),sec=g.N/AFPS[g.speed-1];let s=g.still?'Still image':`${g.N} frames, ${sec<10?sec.toFixed(1):Math.round(sec)} s`;s+=`, ${p}% lit`;
+  if(!g.still){const e=frameAt(S,1);let diff=0;for(let x=0;x<W;x++){const c=q=>{let n=0;while(q){n+=q&1;q>>=1}return n};diff+=c(e[x]^F[0][x])}
+   s+=diff>8?', jumps when it repeats':', loops cleanly'}
+  $('info').textContent=s+(p>50&&!g.inv?'. Crowded: raise the level.':p<2?'. Almost dark: lower the level.':'');save()}
+// controls
+const slider=(id,at,name,[lo,hi,step],v,tag='')=>`<label class="ctl"><span>${tag?`<b>${tag}</b> `:''}${name}</span><output>${v}</output><input id="${id}" ${at} type="range" min="${lo}" max="${hi}" step="${step}" value="${v}"></label>`;
+const pickr=(id,at,name,opts,v)=>`<label class="ctl">${name}<select id="${id}" ${at}>${opts.map((o,i)=>`<option value="${i}"${i===v?' selected':''}>${o}</option>`).join('')}</select></label>`;
+function layers(){let seen=false;$('layers').innerHTML=S.ls.map((l,i)=>{const x=FX[l.f],first=!seen&&l.op!==5;if(l.op!==5)seen=true;
+  return`<div class="lay${l.on?'':' off'}" data-i="${i}"><div class="hd"><input id="on${i}" type="checkbox" data-on${l.on?' checked':''} aria-label="Layer ${i+1} on"><select id="fx${i}" data-f aria-label="Function of layer ${i+1}">${Object.entries(FX).map(([k,q])=>`<option value="${k}"${k===l.f?' selected':''}>${q.n}</option>`).join('')}</select><button data-m="-1" aria-label="Move layer up"${i?'':' disabled'}>↑</button><button data-m="1" aria-label="Move layer down"${i<S.ls.length-1?'':' disabled'}>↓</button><button data-del aria-label="Remove layer"${S.ls.length>1?'':' disabled'}>×</button></div>
+  ${x.p.map((p,j)=>p[0]==='Not used'?'':slider(`v${i}-${j}`,`data-v="${j}"`,l.f==='custom'?'':p[0],[p[1],p[2],p[3]],l.v[j],'abcd'[j])).join('')}
+  ${pickr('op'+i,'data-op',first&&S.ls.length>1?'Role (the first signal starts the chain)':'Combine by',OPS,l.op)}${slider('amt'+i,'data-amt',l.op===5?'Bend strength':'Amount',[-2,2,.05],l.amt)}
+  <label class="ctl">Formula<textarea id="src${i}" data-src spellcheck="false" autocapitalize="off" autocomplete="off">${esc(l.src)}</textarea></label><p class="err" id="err${i}" role="status"></p></div>`}).join('');$('add').disabled=S.ls.length>5}
+function panels(){const g=S.g,sl=a=>a.map(c=>slider('g-'+c[0],`data-g="${c[0]}"`,c[1],[c[2],c[3],c[4]],g[c[0]])).join(''),pk=(k,n)=>pickr('g-'+k,`data-g="${k}"`,n,SEL[k],g[k]);
+  $('g-out').innerHTML=pk('mode','Light an LED when it is')+sl(OUT.filter(c=>c[0]!=='w'||g.mode===1||g.mode===2).filter(c=>c[0]!=='k'||g.mode===2))+`<label class="ck"><input id="g-inv" data-g="inv" type="checkbox"${g.inv?' checked':''}>Swap light and dark</label>`;
+  $('g-space').innerHTML=pk('sym','Symmetry')+sl(SPACE);$('g-time').innerHTML=pk('still','Make')+sl(TIME.filter(c=>g.still?c[0]==='at':c[0]!=='at'));
+  $('g-scan').innerHTML=slider('g-row','data-g="row"','Row to plot',[0,10,1],g.row)}
+function all(){layers();panels();calc()}
+const layOf=e=>S.ls[+e.closest('.lay')?.dataset.i];
+document.addEventListener('input',e=>{const el=e.target,d=el.dataset;if(!d||!('g'in d||'v'in d||'amt'in d||'src'in d))return;
+  if(el.tagName==='SELECT'||el.type==='checkbox')return;if(editing!==el.id){snap();editing=el.id}
+  if('src'in d){const i=el.closest('.lay').dataset.i;try{compile(el.value);layOf(el).src=el.value;$('err'+i).textContent=''}catch(x){$('err'+i).textContent=x.message;return}}
+  else{const v=+el.value;el.parentElement.querySelector('output').textContent=v;if('g'in d)S.g[d.g]=v;else if('v'in d)layOf(el).v[+d.v]=v;else layOf(el).amt=v}calc()});
+document.addEventListener('change',e=>{const el=e.target,d=el.dataset;if(el.tagName!=='SELECT'&&el.type!=='checkbox'){if(!('src'in(d||{})))editing=null;return}editing=null;if(!d||!('g'in d||'f'in d||'op'in d||'on'in d))return;snap();
+  if('g'in d){S.g[d.g]=el.type==='checkbox'?el.checked:+el.value;panels();calc()}else{const l=layOf(el);if('f'in d){l.f=el.value;l.src=FX[l.f].s;l.v=FX[l.f].p.map(p=>p[4])}else if('op'in d)l.op=+el.value;else l.on=el.checked;const id=el.id;layers();calc();$(id)?.focus()}});
+document.addEventListener('focusout',()=>editing=null);
+$('layers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('.lay').dataset.i;snap();if('del'in b.dataset)S.ls.splice(i,1);else{const j=i+ +b.dataset.m;[S.ls[i],S.ls[j]]=[S.ls[j],S.ls[i]]}layers();calc()});
+$('add').onclick=()=>{snap();const used=S.ls.map(l=>l.f),k=['noise','wave','rings','rays'].find(q=>!used.includes(q))||'custom';S.ls.push(L(k,null,0,.6));layers();calc();$('fx'+(S.ls.length-1)).focus()};
+// pictures
+function leds(cv,f){const w=cv.clientWidth;if(!w)return;const d=Math.min(devicePixelRatio||1,2.5),s=w/W;cv.style.height=s*H+'px';const bw=Math.round(w*d),bh=Math.round(s*H*d);if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}
+  const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,s*H);for(const on of[0,1]){g.fillStyle=on?'#ff3b30':'#2b2b2b';g.beginPath();for(let x=0;x<W;x++)for(let y=0;y<H;y++)if((f[x]>>y&1)===on){const r=s*(on?.44:.3);g.moveTo((x+.5)*s+r,(y+.5)*s);g.arc((x+.5)*s,(y+.5)*s,r,0,7)}g.fill()}}
+function mini(cv,f){cv.width=132;cv.height=33;const g=cv.getContext('2d');g.fillStyle='#ff3b30';f.forEach((v,x)=>{for(let y=0;y<H;y++)if(v>>y&1)g.fillRect(x*3,y*3,2.4,2.4)})}
+const off=document.createElement('canvas');off.width=88;off.height=22;const og=off.getContext('2d'),im=og.createImageData(88,22);
+const fit=(cv,ratio)=>{const w=cv.clientWidth,d=Math.min(devicePixelRatio||1,2),h=w*ratio;cv.style.height=h+'px';const bw=Math.round(w*d),bh=Math.round(h*d);if(cv.width!==bw||cv.height!==bh){cv.width=bw;cv.height=bh}const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);return[g,w,h]};
+const RNG=2.2;
+function views(t){const f=signal(S);if(!$('field').clientWidth)return;{const[g,w,h]=fit($('field'),.25);for(let y=0;y<22;y++)for(let x=0;x<88;x++){const v=cl((f((x+.5)/2-.5,(y+.5)/2-.5,t)+1.2)/2.4,0,1),i=(y*88+x)*4;im.data[i]=18+237*v;im.data[i+1]=18+150*v*v;im.data[i+2]=18+70*v*v*v;im.data[i+3]=255}og.putImageData(im,0,0);g.drawImage(off,0,0,w,h);g.strokeStyle='#fff8';g.lineWidth=1;const y=(S.g.row+.5)/11*h;g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+  const[g,w,h]=fit($('scope'),.42),Y=v=>h/2-v/RNG*h/2;g.strokeStyle='#333';g.lineWidth=1;g.beginPath();for(let i=1;i<11;i++){g.moveTo(i*w/11,0);g.lineTo(i*w/11,h)}for(const v of[-2,-1,0,1,2]){g.moveTo(0,Y(v));g.lineTo(w,Y(v))}g.stroke();
+  g.strokeStyle='#ffb38f';g.setLineDash([6,5]);g.beginPath();g.moveTo(0,Y(S.g.level));g.lineTo(w,Y(S.g.level));g.stroke();g.setLineDash([]);
+  g.strokeStyle='#ff5a3c';g.lineWidth=2;g.beginPath();for(let i=0;i<=132;i++){const v=cl(f(i/3-.5,S.g.row,t),-RNG,RNG);i?g.lineTo(i/132*w,Y(v)):g.moveTo(0,Y(v))}g.stroke();g.fillStyle='#ff3b30';for(let x=0;x<W;x++)if(lit(f(x,S.g.row,t),x,S.g.row,S.g))g.fillRect((x+.15)*w/W,h-5,.7*w/W,4)}
+const sc=$('scope');let drag=false;const setL=e=>{const r=sc.getBoundingClientRect();S.g.level=+cl((.5-(e.clientY-r.top)/r.height)*2*RNG,-2,2).toFixed(2);const el=$('g-level');el.value=S.g.level;el.parentElement.querySelector('output').textContent=S.g.level;calc()};
+sc.onpointerdown=e=>{snap();drag=true;sc.setPointerCapture(e.pointerId);setL(e)};sc.onpointermove=e=>drag&&setL(e);sc.onpointerup=sc.onpointercancel=()=>drag=false;
+let last=-1,lastF=null;
+function tick(now){const g=S.g,T=g.N/AFPS[g.speed-1]*1000;let t=g.still?g.at:playing?md(now-t0,T)/T:held;if(!g.still)held=t;const n=g.still?0:Math.min(F.length-1,Math.floor(t*g.N+1e-6));if(n!==last||lastF!==F){leds($('led'),F[n]);last=n;lastF=F}
+  const r=$('field').getBoundingClientRect(),q=sc.getBoundingClientRect();if(q.bottom>0&&r.top<innerHeight)views(t);requestAnimationFrame(tick)}
+const rs=new ResizeObserver(()=>last=-1);rs.observe($('led'));
+const pl=()=>$('play').textContent=playing?'Pause':'Play';$('play').onclick=()=>{playing=!playing;if(playing)t0=performance.now()-held*S.g.N/AFPS[S.g.speed-1]*1000;pl()};
+// patches and random
+$('patches').innerHTML=Object.keys(PATCHES).map(k=>`<button data-p="${k}"><canvas></canvas>${k}</button>`).join('');document.querySelectorAll('[data-p]').forEach(b=>mini(b.firstChild,frameAt(PATCHES[b.dataset.p],.1)));
+$('patches').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;snap();S=copyOf(PATCHES[b.dataset.p]);$('fname').value=b.dataset.p;all()};
+const rr=(p,near)=>{let lo=p[5],hi=p[6];if(near!==undefined){const w=(p[2]-p[1])*.12;lo=Math.max(p[1],near-w);hi=Math.min(p[2],near+w);if(p[3]>=1&&p[2]-p[1]<=12){lo=hi=near}}return +(cl(Math.round((lo+Math.random()*(hi-lo))/p[3])*p[3],p[1],p[2])).toFixed(3)};
+function level(st){ // choose a level that lights roughly a quarter of the LEDs
+  const f=signal(st),v=[];for(const t of[0,.21,.47,.73])for(let x=0;x<W;x+=1)for(let y=0;y<H;y++)v.push(f(x,y,t));v.sort((a,b)=>a-b);const m=st.g.mode,q=m===3?.62:m===1?.5:.72+Math.random()*.1;let l=v[Math.floor(v.length*q)];st.g.level=+cl(l,-2,2).toFixed(2)}
+const good=st=>{const f=frames(st),s=share(f),moved=st.g.still||new Set(f.map(q=>q.join())).size>6;return s>.06&&s<.45&&moved};
+$('surprise').onclick=()=>{snap();const ks=Object.keys(FX).filter(k=>k!=='custom'&&k!=='random');let c;for(let i=0;i<30;i++){const n=1+Math.floor(Math.random()*2.6),ls=[];for(let j=0;j<n;j++){const k=ks[Math.floor(Math.random()*ks.length)],bend=j<n-1&&Math.random()<.3;ls.push(L(k,FX[k].p.map(p=>rr(p)),bend?5:j?Math.floor(Math.random()*5):0,bend?+(.2+Math.random()*.8).toFixed(2):j?+(.4+Math.random()*.6).toFixed(2):1))}
+   c={ls,g:{...G0(),still:S.g.still,at:S.g.at,speed:3+Math.floor(Math.random()*3),sym:Math.random()<.3?1+Math.floor(Math.random()*3):0,mode:[0,0,0,1,2][Math.floor(Math.random()*5)],w:.25}};level(c);if(good(c))break}S=c;$('fname').value='Random patch';all()};
+$('vary').onclick=()=>{snap();const o=copyOf(S);for(let i=0;i<20;i++){S=copyOf(o);for(const l of S.ls)l.v=l.v.map((v,j)=>rr(FX[l.f].p[j],v));if(good(S))break}all()};
+$('undo').onclick=()=>{if(undo.length)S=clean(JSON.parse(undo.pop()));$('undo').disabled=!undo.length;all()};$('undo').disabled=true;
+function shelf(){$('favs').innerHTML=favs.map((f,i)=>`<div><button data-f="${i}"><canvas></canvas>Patch ${favs.length-i}</button><button data-x="${i}" style="font-weight:400" aria-label="Remove patch ${favs.length-i}">Remove</button></div>`).join('');document.querySelectorAll('#favs [data-f]').forEach(b=>mini(b.firstChild,frameAt(favs[b.dataset.f],favs[b.dataset.f].g.still?favs[b.dataset.f].g.at:.1)))}
+$('keep').onclick=()=>{favs.unshift(copyOf(S));favs=favs.slice(0,24);shelf();save()};$('favs').onclick=e=>{const a=e.target.closest('[data-f]'),x=e.target.closest('[data-x]');if(a){snap();S=clean(copyOf(favs[a.dataset.f]));all()}else if(x){favs.splice(+x.dataset.x,1);shelf();save()}};
+$('fnlist').textContent=Object.keys(FN).join(', ');
+// output
+const say=t=>$('status').textContent=t,out=()=>message(F,S.g),bm=()=>JSON.stringify(toBM(out()));let dl=null,dlTry=null;const getDl=()=>dlTry??=Promise.resolve().then(()=>window.claude?.use?.('downloads')).then(d=>{dl=d||null;if(!d)dlTry=null;return dl},()=>{dlTry=null;return null});getDl();
+const inFrame=self!==top,pol=document.permissionsPolicy||document.featurePolicy,nat=window.LabNative||null,canSend=!!nat||!!navigator.bluetooth&&(!pol?.allowsFeature||!pol.features?.().includes('bluetooth')||pol.allowsFeature('bluetooth'));
+async function copy(t,ok){try{await(nat?nat.copy(t):navigator.clipboard.writeText(t));say(ok)}catch(e){say('Copying was blocked here. Copy it from the box instead.');box(t)}}
+const box=t=>{$('raw').value=t;$('rawbox').hidden=!t};$('rawcopy').onclick=async()=>{$('raw').focus();$('raw').select();try{await navigator.clipboard.writeText($('raw').value);say('JSON copied.')}catch(e){say('The text is selected. Copy it with your phone or keyboard.')}};
+function plain(n,t){const u=URL.createObjectURL(new Blob([t],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=n;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
+async function saveJson(){let n=$('fname').value.replace(/[^\p{L}\p{N} _-]/gu,'').replace(/data_/gi,'data ').trim()||'Function';n+='.json';const t=bm();if(nat)return natSave(n,t);
+  if(!dl&&window.claude?.use){say('Getting the save function ready.');await Promise.race([getDl(),new Promise(r=>setTimeout(r,5000))])}
+  if(dl){say('Confirm the save if you are asked.');const slow=setTimeout(()=>{say('Nothing opened? The JSON is in the box below, ready to copy.');box(t)},8000);
+    try{await dl.save({filename:n,data:t});box('');say(n+' saved. Now import it in Badge Magic.')}
+    catch(e){if(e?.code==='declined')say('Not saved. Tap again to retry.');else{plain(n,t);say(`Claude could not save it (${e?.code||e?.message||'unknown reason'}). I tried a normal download instead: check for ${n}, or copy the JSON from the box below.`);box(t)}}
+    finally{clearTimeout(slow)}return}
+  if(inFrame){plain(n,t);say('Check your downloads for '+n+'. If it is not there, copy the JSON from the box below. (No save function in this view.)');box(t);return}
+  plain(n,t);say(n+' saved.')}
+// iOS app: added by scripts/patch_web.py
+const badData=d=>d.length>8192?'This is too large for the badge. Use fewer frames.':d.length<80||d.length%16||String.fromCharCode(...d.slice(0,4))!=='wang'?'The badge data is not valid, so nothing was sent.':'';
+const natBtn=(label,act)=>{const b=document.createElement('button');b.textContent=label;b.onclick=act;b.hidden=true;$('status').after(b);b.style.marginBottom='14px';return b};
+const natCancel=nat&&natBtn('Cancel',()=>{natCancel.disabled=true;nat.cancel().catch(()=>{})}),natSet=nat&&natBtn('Open Settings',()=>nat.openSettings().catch(e=>say(e.message)));
+async function natSend(){if(sending)return;const d=encode(out()),bad=badData(d);natSet.hidden=true;if(bad)return say(bad);
+  sending=true;$('send').disabled=true;natCancel.disabled=false;natCancel.hidden=false;say('Looking for your badge.');
+  try{say(await nat.send(d,say))}catch(e){say(e.message);natSet.hidden=e.code!=='denied'}
+  finally{sending=false;$('send').disabled=false;natCancel.hidden=true}}
+async function natSave(n,t){say('Choose where to save '+n+'.');
+  try{await nat.save(n,t);say('Done. If you saved '+n+' to Files, you can now import it in Badge Magic.')}
+  catch(e){say(e.code==='cancelled'?'Not saved. Tap again to retry.':'Could not save: '+e.message)}}
+if(nat)$('keep').previousElementSibling.textContent='These stay in this app.';
+if(!canSend){$('send').textContent='Save file for Badge Magic';$('json').hidden=true;$('how').textContent='Import the file in the Badge Magic app under Saved Badges, Import, Import from file. Put the badge in Bluetooth mode, then tap the transfer arrows on that entry. This replaces every message on the badge.'}
+$('json').onclick=saveJson;$('cjson').onclick=()=>copy(bm(),'JSON copied.');
+$('code').onclick=()=>copy('BADGE1:'+btoa(JSON.stringify({m:[{px:F.flat(),mode:S.g.still?4:5,speed:S.g.speed,flash:false,border:false}],i:0,c:'#ff3b30'})),'Copied. In LED badge studio, paste it under Import JSON.');
+$('send').onclick=async()=>{if(nat)return natSend();if(!canSend)return saveJson();if(sending)return;sending=true;$('send').disabled=true;const data=encode(out());let dev;
+  try{const bad=badData(data);if(bad)throw Error(bad);say('Choose your badge in the list. It is usually called LSLED or LED Badge Magic.');dev=await navigator.bluetooth.requestDevice({filters:[{services:[0xfee0]},{name:'LSLED'},{namePrefix:'LED Badge'}],optionalServices:[0xfee0]});
+    say('Connecting');const ch=await(await(await dev.gatt.connect()).getPrimaryService(0xfee0)).getCharacteristic(0xfee1),n=data.length/16;
+    for(let i=0;i<n;i++){const b=data.slice(i*16,i*16+16);if(ch.properties?.write&&ch.writeValueWithResponse)await ch.writeValueWithResponse(b);else if(ch.properties?.writeWithoutResponse&&ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(b);else await ch.writeValue(b);await new Promise(r=>setTimeout(r,60));say(`Sending ${Math.round((i+1)/n*100)}%`)}
+    await new Promise(r=>setTimeout(r,300));say('All packets sent.')}
+  catch(e){say(e.name==='NotFoundError'?'No badge chosen. Put it in Bluetooth mode and try again.':'Sending stopped: '+e.message+' Put the badge back in Bluetooth mode and try again.')}
+  finally{try{dev?.gatt.disconnect()}catch(e){}sending=false;$('send').disabled=false}};
+function start(d){try{const o=d?.S?d:JSON.parse(localStorage.getItem(KEY));if(o){S=clean(o.S);favs=(o.favs||[]).slice(0,24).map(clean)}}catch(e){}all();shelf();pl();requestAnimationFrame(tick)}
+{const h=window.claude?.hot;h?.ready?h.ready(start):start(h?.data)}
+}
+</script></body></html>

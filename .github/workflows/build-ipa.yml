@@ -1,0 +1,56 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "web-original/**"
+      - "web-tests/**"
+      - ".gitignore"
+
+# macOS minutes cost more in private repositories, so a newer run replaces an older one.
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+permissions:
+  contents: write # To attach the IPA to the release.
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      IPA: build/LEDFunctionLab-unsigned.ipa
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Show tool versions
+        run: |
+          xcodebuild -version
+          xcodegen --version
+      - name: Build the unsigned IPA
+        run: bash scripts/build_ipa.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LEDFunctionLab-unsigned
+          path: ${{ env.IPA }}
+          if-no-files-found: error
+      # One release, updated on each run, so a phone can download the plain .ipa.
+      - name: Update the latest-build release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes="Unsigned IPA. Sign it when installing, see README. Built from ${GITHUB_SHA} on $(date -u '+%Y-%m-%d %H:%M') UTC."
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh release upload latest-build "$IPA" --clobber
+            gh release edit latest-build --prerelease --title "Latest build" --notes "$notes"
+            gh api --silent --method PATCH "repos/${GH_REPO}/git/refs/tags/latest-build" -f sha="$GITHUB_SHA" -F force=true \
+              || echo "::warning::The latest-build tag still points at an older commit. The IPA itself is new."
+          else
+            gh release create latest-build "$IPA" --prerelease --title "Latest build" --notes "$notes"
+          fi
