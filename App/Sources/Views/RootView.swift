@@ -55,6 +55,7 @@ struct RootView: View {
         .sheet(isPresented: $sender.isChoosing, onDismiss: { sender.pickerDismissed() }) {
             BadgePickerView(sender: sender)
         }
+        .environment(\.ledTint, model.ledTint) // After the sheets, so that they get it too.
         .onAppear {
             model.use(undoManager)
             if !hasAppeared {

@@ -84,6 +84,7 @@ struct ScopeReading {
 struct SignalField: View {
     let reading: ScopeReading
     let row: Int
+    @Environment(\.ledTint) private var tint
 
     var body: some View {
         Canvas { context, size in
@@ -93,13 +94,10 @@ struct SignalField: View {
                 for x in 0..<ScopeReading.fieldWidth {
                     let raw: Double = reading.field[y * ScopeReading.fieldWidth + x]
                     let v: Double = JS.clamp((raw + 1.2) / 2.4, 0, 1)
-                    let red: Double = (18 + 237 * v) / 255
-                    let green: Double = (18 + 150 * v * v) / 255
-                    let blue: Double = (18 + 70 * v * v * v) / 255
                     let left: CGFloat = CGFloat(x) * w
                     let top: CGFloat = CGFloat(y) * h
                     let cell = CGRect(x: left, y: top, width: w + 0.5, height: h + 0.5)
-                    context.fill(Path(cell), with: .color(Color(red: red, green: green, blue: blue)))
+                    context.fill(Path(cell), with: .color(tint.heat(v)))
                 }
             }
             let y: CGFloat = (CGFloat(row) + 0.5) / CGFloat(Badge.height) * size.height
@@ -120,23 +118,24 @@ struct SignalField: View {
 struct RowChart: View {
     let model: LabModel
     let reading: ScopeReading
+    @Environment(\.ledTint) private var tint
 
     var body: some View {
         Chart {
             ForEach(reading.line) { sample in
                 LineMark(x: .value("Position", sample.x), y: .value("Signal", sample.value))
-                    .foregroundStyle(LEDColor.line)
+                    .foregroundStyle(tint.line)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
             RuleMark(y: .value("Level", reading.level))
-                .foregroundStyle(Color(red: 1, green: 0.7, blue: 0.56))
+                .foregroundStyle(tint.color(white: 0.6))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [6, 5]))
             ForEach(0..<Badge.width, id: \.self) { x in
                 if reading.lit[x] {
                     PointMark(x: .value("Position", Double(x)), y: .value("Signal", -ScopeReading.range * 0.96))
                         .symbol(.square)
                         .symbolSize(18)
-                        .foregroundStyle(LEDColor.on)
+                        .foregroundStyle(tint.on)
                 }
             }
         }

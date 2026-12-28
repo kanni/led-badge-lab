@@ -202,13 +202,14 @@ struct TurnPad: View {
     let model: LabModel
     @State private var isDragging = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.ledTint) private var tint
 
     var body: some View {
         let o = model.design.o
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isAnimating || scenePhase != .active)) { timeline in
             let t = model.moment(at: timeline.date)
             Canvas { context, size in
-                TurnPad.draw(o, t, in: &context, size: size)
+                TurnPad.draw(o, t, tint: tint, in: &context, size: size)
             }
         }
         .aspectRatio(CGFloat(Badge.width) / 17, contentMode: .fit)
@@ -239,7 +240,7 @@ struct TurnPad: View {
         }
     }
 
-    static func draw(_ o: SolidSettings, _ t: Double, in context: inout GraphicsContext, size: CGSize) {
+    static func draw(_ o: SolidSettings, _ t: Double, tint: LEDTint, in context: inout GraphicsContext, size: CGSize) {
         let u = size.width / CGFloat(Badge.width)
         func point(_ p: Point3) -> CGPoint {
             let x: CGFloat = (CGFloat(p.x) + 0.5) * u
@@ -251,7 +252,7 @@ struct TurnPad: View {
             var path = Path()
             path.move(to: point(points[0]))
             for p in points.dropFirst() { path.addLine(to: point(p)) }
-            context.stroke(path, with: .color(far ? LEDColor.farLine : LEDColor.line),
+            context.stroke(path, with: .color(far ? tint.farLine : tint.line),
                            style: StrokeStyle(lineWidth: far ? 1.3 : 2.3, lineCap: .round, lineJoin: .round))
         }
 
@@ -267,7 +268,7 @@ struct TurnPad: View {
                     for p in face.points.dropFirst() { path.addLine(to: point(p)) }
                     path.closeSubpath()
                     let strength: Double = 0.15 + 0.75 * face.light
-                    context.fill(path, with: .color(Color(red: 1, green: 0.35, blue: 0.29).opacity(strength)))
+                    context.fill(path, with: .color(tint.color(white: 0.15).opacity(strength)))
                 }
             }
             for line in copy.lines where !line.far { stroke([line.a, line.b], far: false) }

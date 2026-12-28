@@ -174,6 +174,12 @@ struct MoreMenu: View {
                 }
             }
             Section {
+                Picker(selection: Binding(get: { model.ledTint }, set: { model.setLEDTint($0) })) {
+                    ForEach(LEDTint.allCases) { Text($0.name).tag($0) }
+                } label: {
+                    Label("LED Color in Preview", systemImage: "paintpalette")
+                }
+                .pickerStyle(.menu)
                 Picker(selection: Binding(get: { model.careful }, set: { model.setCareful($0) })) {
                     Text("Fast").tag(false)
                     Text("Careful").tag(true)

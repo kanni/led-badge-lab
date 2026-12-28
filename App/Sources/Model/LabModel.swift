@@ -40,6 +40,8 @@ final class LabModel {
     private(set) var careful = false
     private(set) var hasSent = false
     private(set) var hasTurned = false
+    /// The colour the LEDs are drawn in.
+    private(set) var ledTint = LEDTint.yellow
 
     // MARK: Screen state
 
@@ -101,6 +103,7 @@ final class LabModel {
         careful = start.careful
         hasSent = start.hasSent
         hasTurned = start.hasTurned
+        ledTint = start.ledTint
         if let first = RenderResult.make(start.design) {
             frames = first.frames
             info = first.info
@@ -350,6 +353,12 @@ final class LabModel {
         scheduleSave()
     }
 
+    func setLEDTint(_ value: LEDTint) {
+        guard value != ledTint else { return }
+        ledTint = value
+        scheduleSave()
+    }
+
     /// Seconds for one loop at the badge's own speed.
     var loopLength: Double { max(design.loopSeconds, 0.05) }
 
@@ -500,7 +509,7 @@ final class LabModel {
     // MARK: Saving
 
     private var state: AppState {
-        AppState(design: design, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned)
+        AppState(design: design, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned, ledTint: ledTint)
     }
 
     private func scheduleSave() {

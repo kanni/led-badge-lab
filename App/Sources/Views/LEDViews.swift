@@ -2,49 +2,135 @@ import SwiftUI
 
 /// The colours of the badge itself. They do not follow light and dark mode, because the badge does not.
 enum LEDColor {
-    static let on = Color(red: 1, green: 0.23, blue: 0.19)
-    static let off = Color(white: 0.17)
-    static let offHighContrast = Color(white: 0.3)
     static let panel = Color.black
-    static let line = Color(red: 1, green: 0.48, blue: 0.42)
-    static let farLine = Color(red: 0.43, green: 0.18, blue: 0.17)
     static let frame = Color(white: 0.36)
 }
 
-/// The badge: a black panel with round red LEDs.
+extension LEDTint {
+    /// The lit colour, darker below a strength of 1, and mixed with white by `white`.
+    func color(_ strength: Double = 1, white: Double = 0) -> Color {
+        func channel(_ value: Double) -> Double { (value + (1 - value) * white) * strength }
+        return Color(red: channel(lit.red), green: channel(lit.green), blue: channel(lit.blue))
+    }
+
+    var on: Color { color() }
+    var line: Color { color(white: 0.3) }
+    var farLine: Color { color(0.43) }
+
+    /// A colour between almost black and lit, for a value from 0 to 1. Weak channels come in late, as in a flame.
+    func heat(_ v: Double) -> Color {
+        func channel(_ value: Double) -> Double {
+            let share: Double = 0.3 + 0.7 * value
+            return 0.07 + 0.93 * share * pow(v, 1 + (1 - value) * 2.5)
+        }
+        return Color(red: channel(lit.red), green: channel(lit.green), blue: channel(lit.blue))
+    }
+}
+
+private struct LEDTintKey: EnvironmentKey {
+    static let defaultValue = LEDTint.yellow
+}
+
+extension EnvironmentValues {
+    /// The colour of the LEDs on the user's badge.
+    var ledTint: LEDTint {
+        get { self[LEDTintKey.self] }
+        set { self[LEDTintKey.self] = newValue }
+    }
+}
+
+/// The badge: small tilted LED chips behind a clear cover, in a slim black frame.
 /// Custom, because no system control shows a dot matrix.
 struct LEDMatrix: View {
     let frame: Frame?
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ledTint) private var tint
+
+    /// Black margin between the LEDs and the frame.
+    private static let border: CGFloat = 6
+    private static let outer = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    private static let window = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
     var body: some View {
-        Canvas { context, size in
-            let cell = size.width / CGFloat(Badge.width)
-            var lit = Path()
-            var dark = Path()
-            for x in 0..<Badge.width {
-                let column = frame.map { x < $0.count ? $0[x] : 0 } ?? 0
-                for y in 0..<Badge.height {
-                    let on = (column >> UInt16(y)) & 1 != 0
-                    let r: CGFloat = cell * (on ? 0.44 : 0.3)
-                    let cx: CGFloat = (CGFloat(x) + 0.5) * cell
-                    let cy: CGFloat = (CGFloat(y) + 0.5) * cell
-                    let rect = CGRect(x: cx - r, y: cy - r, width: r + r, height: r + r)
-                    if on { lit.addEllipse(in: rect) } else { dark.addEllipse(in: rect) }
+        Color.clear
+        .aspectRatio(CGFloat(Badge.width) / CGFloat(Badge.height), contentMode: .fit)
+        .padding(Self.border)
+        .overlay {
+            // The canvas covers the border as well, so that the glow of the outer LEDs is not cut off.
+            Canvas { context, size in
+                context.translateBy(x: Self.border, y: Self.border)
+                draw(in: &context, cell: (size.width - 2 * Self.border) / CGFloat(Badge.width))
+            }
+        }
+        .background(LEDColor.panel, in: Self.window)
+        .overlay { cover }
+        .padding(4)
+        .background(LinearGradient(colors: [Color(white: 0.2), Color(white: 0.09)], startPoint: .top, endPoint: .bottom),
+                    in: Self.outer)
+        .overlay { Self.outer.strokeBorder(Color(white: 0.34), lineWidth: 0.5) }
+    }
+
+    /// The clear cover: one soft reflection, and an edge that catches the light.
+    private var cover: some View {
+        Self.window
+            .fill(LinearGradient(stops: [.init(color: .white.opacity(0.13), location: 0),
+                                         .init(color: .white.opacity(0.04), location: 0.34),
+                                         .init(color: .clear, location: 0.345)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                Self.window.strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.18)],
+                                                        startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+            }
+            .allowsHitTesting(false)
+    }
+
+    private func isLit(_ x: Int, _ y: Int) -> Bool {
+        guard let frame = frame, x >= 0, x < min(Badge.width, frame.count), y >= 0, y < Badge.height else { return false }
+        return (frame[x] >> UInt16(y)) & 1 != 0
+    }
+
+    private func draw(in context: inout GraphicsContext, cell: CGFloat) {
+        // One chip around the origin, leaning to the right like the ones on the badge.
+        let lean = CGAffineTransform(rotationAngle: .pi / 6)
+        func chip(_ width: CGFloat, _ height: CGFloat) -> Path {
+            let rect = CGRect(x: -width * cell / 2, y: -height * cell / 2, width: width * cell, height: height * cell)
+            return Path(roundedRect: rect, cornerRadius: cell * 0.09).applying(lean)
+        }
+        let body = chip(0.4, 0.74)
+        let bright = chip(0.52, 0.8)
+        let core = chip(0.26, 0.42)
+
+        var far = Path(), near = Path(), lit = Path(), cores = Path(), halo = Path(), glow = Path()
+        for x in 0..<Badge.width {
+            for y in 0..<Badge.height {
+                let center = CGPoint(x: (CGFloat(x) + 0.5) * cell, y: (CGFloat(y) + 0.5) * cell)
+                let place = CGAffineTransform(translationX: center.x, y: center.y)
+                if isLit(x, y) {
+                    lit.addPath(bright, transform: place)
+                    cores.addPath(core, transform: place)
+                    halo.addEllipse(in: CGRect(x: center.x - cell * 0.62, y: center.y - cell * 0.62, width: cell * 1.24, height: cell * 1.24))
+                    glow.addEllipse(in: CGRect(x: center.x - cell, y: center.y - cell, width: cell * 2, height: cell * 2))
+                } else if isLit(x - 1, y) || isLit(x + 1, y) || isLit(x, y - 1) || isLit(x, y + 1) {
+                    near.addPath(body, transform: place)
+                } else {
+                    far.addPath(body, transform: place)
                 }
             }
-            context.fill(dark, with: .color(contrast == .increased ? LEDColor.offHighContrast : LEDColor.off))
-            context.fill(lit, with: .color(LEDColor.on))
         }
-        .aspectRatio(CGFloat(Badge.width) / CGFloat(Badge.height), contentMode: .fit)
-        .padding(9)
-        .background(LEDColor.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        let lift: Double = contrast == .increased ? 0.14 : 0
+        context.fill(glow, with: .color(tint.color().opacity(0.14)))
+        context.fill(halo, with: .color(tint.color().opacity(0.3)))
+        context.fill(far, with: .color(tint.color(0.2 + lift, white: 0.25)))
+        context.fill(near, with: .color(tint.color(0.34 + lift, white: 0.08)))
+        context.fill(lit, with: .color(tint.on))
+        context.fill(cores, with: .color(tint.color(white: 0.75)))
     }
 }
 
 /// A small still picture of a design, for preset rows and grids.
 struct LEDThumbnail: View {
     let frame: Frame?
+    @Environment(\.ledTint) private var tint
 
     var body: some View {
         Canvas { context, size in
@@ -59,7 +145,7 @@ struct LEDThumbnail: View {
                     lit.addRect(CGRect(x: left, y: top, width: side, height: side))
                 }
             }
-            context.fill(lit, with: .color(LEDColor.on))
+            context.fill(lit, with: .color(tint.on))
         }
         .aspectRatio(CGFloat(Badge.width) / CGFloat(Badge.height), contentMode: .fit)
         .padding(.horizontal, 6)

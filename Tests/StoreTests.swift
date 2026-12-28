@@ -13,6 +13,7 @@ final class StoreTests: XCTestCase {
         state.kept = [KeptDesign(design: Presets.patterns[8].design), KeptDesign(design: Presets.solids[22].design)]
         state.kept[0].name = "Mine"
         state.careful = true
+        state.ledTint = .blue
         state.hasSent = true
         try store.save(state)
         guard case .state(let loaded) = store.load() else { return XCTFail("Could not load") }
@@ -31,7 +32,7 @@ final class StoreTests: XCTestCase {
     }
 
     func testOddValuesInAFileAreReplaced() {
-        let text = "{\"version\":1,\"design\":{\"kind\":\"3d\",\"o\":{\"shape\":\"nope\",\"size\":99,\"num\":3}},\"kept\":[5,{\"id\":\"x\",\"design\":{\"kind\":\"pattern\",\"g\":{\"n\":\"A\"}}},{\"design\":null}],\"careful\":\"yes\"}"
+        let text = "{\"version\":1,\"design\":{\"kind\":\"3d\",\"o\":{\"shape\":\"nope\",\"size\":99,\"num\":3}},\"kept\":[5,{\"id\":\"x\",\"design\":{\"kind\":\"pattern\",\"g\":{\"n\":\"A\"}}},{\"design\":null}],\"careful\":\"yes\",\"ledTint\":\"plaid\"}"
         guard let state = Store.state(from: Data(text.utf8)) else { return XCTFail("Should load") }
         XCTAssertEqual(state.design.kind, .solid)
         XCTAssertEqual(state.design.o.shape, "cube")
@@ -40,6 +41,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(state.kept.count, 1)
         XCTAssertEqual(state.kept[0].name, "A")
         XCTAssertFalse(state.careful)
+        XCTAssertEqual(state.ledTint, .yellow)
     }
 
     func testTakingOverTheWebVersionsStorage() {
