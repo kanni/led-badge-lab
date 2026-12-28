@@ -8,18 +8,20 @@
   <img src="docs/patterns.gif" width="700" alt="Six moving patterns on LED badges">
 </p>
 
-LED Lab is a native SwiftUI app. Pick a starting point, change it step by step, and tap **Send to Badge**. It works offline, needs no account, and needs iOS 17 or later.
+LED Lab is a native SwiftUI app that works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, and tap **Send**. It works offline, needs no account, and needs iOS 17 or later.
 
 <p align="center">
   <img src="docs/screens/home.png" width="24%" alt="The first screen with a pattern">
   <img src="docs/screens/home3d.png" width="24%" alt="The first screen with a 3D cube">
   <img src="docs/screens/text.png" width="24%" alt="The first screen with a text">
-  <img src="docs/screens/fonts.png" width="24%" alt="The font picker">
+  <img src="docs/screens/presets.png" width="24%" alt="All presets with moving previews">
 </p>
 
 ## Features
 
 ### Patterns
+
+Draw one wave with your finger and the app sweeps it over the badge as lines, rings, rays, a spiral and more. The display shows the wave, the field it makes, and the level above which the LEDs light. Five knobs set shape, size, amount, speed and angle; six keys add mirror, twist, ripple, pulse, invert and the output style.
 
 Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six layers of functions. Change the size, amount, speed and symmetry, or open a layer and write your own formula. The signal scope shows how a formula turns into LEDs.
 
