@@ -28,7 +28,7 @@ struct DisplayPlot: View {
     }
 
     private var caption: some View {
-        Text(reading.canShape ? "ONE PERIOD OF THE WAVE" : "LEVEL ONLY")
+        Text(reading.canShape ? "DRAW A CURVE HERE" : "LEVEL ONLY")
             .font(Panel.mono(8.5, weight: .semibold))
             .foregroundStyle(captionColor)
             .lineLimit(1)
