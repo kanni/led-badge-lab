@@ -120,7 +120,23 @@ const SEL={mode:['Above the level','Outline at the level','Repeating bands','Dit
 const L=(f,v,op=0,amt=1,src)=>({f,v:v||FX[f].p.map(p=>p[4]),op,amt,on:true,src:src||FX[f].s});
 const G0=()=>({level:.3,gain:1,w:.3,k:1,zoom:1,rot:0,spin:0,px:0,py:0,N:40,speed:4,at:0,mode:0,sym:0,still:0,inv:false,row:5});
 const patch=(ls,g)=>({ls,g:{...G0(),...g}});
+const F=(src,v,op=0,amt=1)=>L('custom',v,op,amt,src); // a layer with its own formula
 const PATCHES={
+ Heart:patch([F('((x/(a + c*sin(tau*t)))^2 + ((y - 0.5)/(b + c*sin(tau*t)))^2 - 1)^3 + (x/(a + c*sin(tau*t)))^2*((y - 0.5)/(b + c*sin(tau*t)))^3 < 0',[4.9,4,.6,0])],{level:.5,speed:4}),
+ Eye:patch([F('abs(abs(y) - 4.6*(1 - (x/(2*a))^2)*clamp(abs(t - 0.5)*14 - 0.6)) < 0.6 && abs(x) < 2*a + 1',[7,2.2,6,0]),F('hypot(x - c*sin(tau*t), y) < b && abs(y) < 4.6*clamp(abs(t - 0.5)*14 - 0.6)',[7,2.2,6,0],2)],{level:.5,speed:2}),
+ 'Synth sun':patch([F('hypot(x, y - 4) < a && (y < b || fract((y - b)/3 - t) > c/10)',[9.4,-2,4,0]),F('abs(y - 5) < 0.5',null,2)],{level:.5,speed:2}),
+ Saturn:patch([F('hypot(x, y) < a',[3.6,0,0,0]),F('abs(hypot((x*0.96 + y*0.28)/11, (y*0.96 - x*0.28)/2.4) - 1) < 0.22 && !(hypot(x, y) < a + 0.8 && y*0.96 - x*0.28 < 0) && fract(6*atan2(y, x/4)/tau - t) < 0.8',[3.6,0,0,0],2),F('rnd(x + 30, y + 30) > 0.965 && fract(t + rnd(x + 30, y + 30, 2)) < 0.6 && hypot(x/14, y/6) > 1',null,2)],{level:.5,speed:3}),
+ Heartbeat:patch([F('abs(y - 1 + a*max(0, 1 - abs(mod(x, 22) - 11)/2) - b*max(0, 1 - abs(mod(x, 22) - 14)/2)) < 0.6 + d*(abs(mod(x, 22) - 12.5) < 3) && fract(t - (x + 22)/44) < c/10',[5.5,3,7,0.8])],{level:.5,speed:4}),
+ Skyline:patch([F('5.5 - y < 2 + a*rnd(mod(floor((x + 22.01 + 44*t)/4), 11), b) && mod(x + 22.01 + 44*t, 4) < 3 && !(mod(floor(x + 22.01 + 44*t), 4) == 1 && mod(floor(y + 5.01), 2) == 1)',[8,3,0,0])],{level:.5,speed:3}),
+ Corridor:patch([F('fract(a/(max(abs(x - 4*sin(tau*t))/b, abs(y)) + 1) + t) < c/10 && max(abs(x - 4*sin(tau*t))/b, abs(y)) > 0.8',[9,3,3.5,0])],{level:.5,speed:3}),
+ 'Table tennis':patch([F('max(abs(x - 17.5*tri(t)), abs(y - b*tri(a*t + 0.1))) < 1',[3,3.5,0,0]),F('abs(abs(x) - 20) < 1 && abs(y - b*tri(a*t + 0.1)*clamp(0.3 + x*tri(t)/25)) < 2',[3,3.5,0,0],2),F('abs(x) < 0.6 && mod(y + 5, 4) < 2',null,2)],{level:.5,speed:4}),
+ Fireworks:patch([1,2,3].map((k,i)=>F('abs(hypot(x - 2*a, y - b) - 9*fract(t + d)) < 0.9 && cos(8*atan2(y - b, x - 2*a) + c) > 0.2 && fract(t + d) < 0.75',[[-6,0,0,0],[1,1,1,.3],[7,-1,2,.7]][i],i?2:0)),{level:.5,speed:3}),
+ Hyperspace:patch([F('abs(r - 26*fract(t + rnd(floor((th + pi)*a), 1))^2) < 0.4 + b*fract(t + rnd(floor((th + pi)*a), 1))^2 && r > 1',[4,1.1,0,0])],{level:.5,speed:4}),
+ Comet:patch([F('1 - 1.6*fract(t - atan2(y/b, x/a/2)/tau) - abs(hypot(x/a/2, y/b) - 1)*c',[9,3.9,5,0]),F('1 - hypot(x, y)/d',[9,4,4,2],2)],{level:.35,speed:4}),
+ Bounce:patch([F('hypot(x - 2*a*sin(tau*t), (y - 2.4 + b*abs(sin(tau*c*t)))) < d',[9,5.5,3,2.2]),F('y > 4.5 && abs(x - 2*a*sin(tau*t)) < 4.5 - 3*abs(sin(tau*c*t))',[9,5.5,3,2.2],2)],{level:.5,speed:4}),
+ Equalizer:patch([F('5.5 - y < 1 + a*abs(sin(pi*2*t*(1 + floor(b*rnd(floor((x + 22)/4)))) + 6*rnd(floor((x + 22)/4), 2))) && mod(x + 22, 4) < 3',[7,3,0,0])],{level:.5,speed:3}),
+ Rain:patch([F('abs(y + 7 - 17*fract(t*(1 + floor(2*rnd(x + 40, 1))) + rnd(x + 40, 2))) < b/2 && rnd(x + 40, 3) < a/10',[5,3,0,0])],{level:.5,speed:4}),
+ Swell:patch([F('y - 2.6 - a*sin(tau*(x/22 - t)) - b*sin(tau*(x/11 - 2*t))',[1.8,.8,0,0]),F('hypot(x - 14, y + 3.2) < 1.6',null,2,2)],{level:0,speed:3}),
  Interference:patch([L('rings',[9,1,-12,1]),L('rings',[9,1,12,1])],{level:.7}),
  Lava:patch([L('noise',[9,5,12,1]),L('wave',[30,0,1,0],0,.4)],{level:.4}),
  Vortex:patch([L('rays',[2,1,0,3])],{level:.35}),
