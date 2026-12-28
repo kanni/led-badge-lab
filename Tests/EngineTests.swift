@@ -195,6 +195,27 @@ final class EngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(good, 20, "almost every random design should be neither dark nor crowded")
     }
 
+    func testSpeedOfDrawing() {
+        // Not a limit, only a number for the log. The tests are built without optimisation, the app is faster.
+        var slowest = 0.0, total = 0.0
+        var slowestName = ""
+        for preset in Presets.patterns + Presets.solids {
+            let start = CFAbsoluteTimeGetCurrent()
+            _ = Frames.of(preset.design)
+            let seconds = CFAbsoluteTimeGetCurrent() - start
+            total += seconds
+            if seconds > slowest {
+                slowest = seconds
+                slowestName = preset.name
+            }
+        }
+        let fitStart = CFAbsoluteTimeGetCurrent()
+        _ = SolidRender.fit(Presets.solids[0].design.o)
+        let fit = CFAbsoluteTimeGetCurrent() - fitStart
+        print(String(format: "GOLDEN speed, unoptimised: 49 presets in %.0f ms, slowest %.0f ms (%@), fitting a cube %.0f ms",
+                     total * 1000, slowest * 1000, slowestName, fit * 1000))
+    }
+
     func testInfoLine() {
         let design = Presets.first
         let frames = Frames.of(design)
