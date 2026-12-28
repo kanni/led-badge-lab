@@ -1,0 +1,136 @@
+import Foundation
+
+/// One message as the badge stores it: columns of LEDs, a speed from 1 to 8 and a display mode.
+struct BadgeMessage {
+    let columns: [UInt16]
+    let speed: Int
+    /// 4 shows a fixed picture, 5 plays the frames as an animation.
+    let mode: Int
+}
+
+struct ExportError: Error {
+    let message: String
+}
+
+enum Export {
+    private static func hex(_ byte: UInt8) -> String {
+        let digits = Array("0123456789abcdef")
+        return String([digits[Int(byte >> 4)], digits[Int(byte & 15)]])
+    }
+
+    /// Splits the columns into blocks of 8 columns, 11 bytes each. Every frame is padded from 44 to 48 columns.
+    static func blocks(_ columns: [UInt16]) -> [[UInt8]] {
+        var padded: [UInt16] = []
+        padded.reserveCapacity(columns.count / Badge.width * 48 + 48)
+        var i = 0
+        while i < columns.count {
+            padded.append(contentsOf: columns[i..<min(i + Badge.width, columns.count)])
+            padded.append(contentsOf: [0, 0, 0, 0])
+            i += Badge.width
+        }
+        var out: [[UInt8]] = []
+        i = 0
+        while i < padded.count {
+            var block: [UInt8] = []
+            block.reserveCapacity(Badge.height)
+            for row in 0..<Badge.height {
+                var byte: UInt8 = 0
+                for k in 0..<8 where i + k < padded.count && (padded[i + k] >> UInt16(row)) & 1 != 0 {
+                    byte |= 128 >> UInt8(k)
+                }
+                block.append(byte)
+            }
+            out.append(block)
+            i += 8
+        }
+        return out
+    }
+
+    /// The animation, followed by a still message that absorbs the garbling some badges add at the end.
+    static func messages(_ frames: [Frame], speed: Int, still: Bool) -> [BadgeMessage] {
+        guard let last = frames.last else { return [] }
+        return [
+            BadgeMessage(columns: frames.flatMap { $0 }, speed: speed, mode: still ? 4 : 5),
+            BadgeMessage(columns: last + last + last + last, speed: speed, mode: 5)
+        ]
+    }
+
+    static func messages(for design: Design, frames: [Frame]) -> [BadgeMessage] {
+        messages(frames, speed: design.speed, still: design.isStill)
+    }
+
+    /// The file format of the Badge Magic app, written exactly as the web version wrote it.
+    static func badgeMagicJSON(_ messages: [BadgeMessage]) -> String {
+        let parts = messages.map { m -> String in
+            let text = blocks(m.columns).map { "\"" + $0.map(hex).joined() + "\"" }.joined(separator: ",")
+            let speed = hex(UInt8(truncatingIfNeeded: (m.speed - 1) << 4))
+            let mode = hex(UInt8(truncatingIfNeeded: m.mode))
+            return "{\"text\":[\(text)],\"flash\":false,\"marquee\":false,\"speed\":\"0x\(speed)\",\"mode\":\"0x\(mode)\",\"invert\":false}"
+        }
+        return "{\"messages\":[" + parts.joined(separator: ",") + "]}"
+    }
+
+    /// The bytes that go to the badge. Refuses anything over the size the badge can take.
+    static func encode(_ messages: [BadgeMessage], date: Date = Date(), calendar: Calendar = .current) throws -> [UInt8] {
+        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        return try encode(messages, year: c.year ?? 2000, month: c.month ?? 1, day: c.day ?? 1,
+                          hour: c.hour ?? 0, minute: c.minute ?? 0, second: c.second ?? 0)
+    }
+
+    static func encode(_ messages: [BadgeMessage], year: Int, month: Int, day: Int,
+                       hour: Int, minute: Int, second: Int) throws -> [UInt8] {
+        guard !messages.isEmpty, messages.count <= 8 else {
+            throw ExportError(message: "The badge data is not valid, so nothing was sent.")
+        }
+        var header = [UInt8](repeating: 0, count: BadgePacket.headerSize)
+        header.replaceSubrange(0..<4, with: Array("wang".utf8))
+        var body: [UInt8] = []
+        for (i, m) in messages.enumerated() {
+            let b = blocks(m.columns)
+            header[8 + i] = UInt8(truncatingIfNeeded: (m.speed - 1) << 4 | m.mode)
+            header[16 + 2 * i] = UInt8(truncatingIfNeeded: b.count >> 8)
+            header[17 + 2 * i] = UInt8(truncatingIfNeeded: b.count & 255)
+            for block in b { body.append(contentsOf: block) }
+        }
+        let stamp = [((year % 256) + 256) % 256, month, day, hour, minute, second]
+        for (i, value) in stamp.enumerated() {
+            header[38 + i] = UInt8(truncatingIfNeeded: value)
+        }
+        var bytes = header + body
+        while bytes.count % BadgePacket.packetSize != 0 { bytes.append(0) }
+        if let problem = BadgePacket.problem(with: bytes) {
+            throw ExportError(message: problem)
+        }
+        return bytes
+    }
+
+    /// The code that the web badge editor takes under Import JSON.
+    static func editorCode(for design: Design, frames: [Frame]) -> String {
+        let px = frames.flatMap { $0 }.map { String($0) }.joined(separator: ",")
+        let json = "{\"m\":[{\"px\":[\(px)],\"mode\":\(design.isStill ? 4 : 5),\"speed\":\(design.speed),\"flash\":false,\"border\":false}],\"i\":0,\"c\":\"#ff3b30\"}"
+        return "BADGE1:" + Data(json.utf8).base64EncodedString()
+    }
+
+    /// A file name made of letters, digits, spaces, dashes and underscores.
+    static func fileName(_ name: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            let isWord: Bool
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber:
+                isWord = true
+            default:
+                isWord = scalar == " " || scalar == "_" || scalar == "-"
+            }
+            if isWord { kept.append(scalar) }
+        }
+        var text = String(kept)
+        // Badge Magic treats "data_" in a name as its own marker.
+        while let range = text.range(of: "data_", options: .caseInsensitive) {
+            text.replaceSubrange(range, with: "data ")
+        }
+        text = text.trimmingCharacters(in: .whitespaces)
+        return (text.isEmpty ? "Function" : text) + ".json"
+    }
+}

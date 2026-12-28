@@ -9,7 +9,7 @@ rm -rf build
 mkdir -p build/Payload
 xcodegen generate
 
-xcodebuild build \
+xcodebuild build -quiet \
   -project LEDFunctionLab.xcodeproj \
   -scheme LEDFunctionLab \
   -configuration Release \
@@ -20,7 +20,7 @@ xcodebuild build \
   CODE_SIGN_IDENTITY=""
 
 app="build/DerivedData/Build/Products/Release-iphoneos/LEDFunctionLab.app"
-for file in LEDFunctionLab Info.plist index.html Assets.car; do
+for file in LEDFunctionLab Info.plist Assets.car; do
   [ -e "$app/$file" ] || { echo "The built app is missing $file" >&2; exit 1; }
 done
 

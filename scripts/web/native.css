@@ -1,4 +1,0 @@
-/* iOS app: added by scripts/patch_web.py */
-html.native{-webkit-text-size-adjust:100%}
-html.native body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html.native :is(input,textarea,code,#status,.err){-webkit-user-select:text;user-select:text}

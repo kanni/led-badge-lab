@@ -2,25 +2,25 @@ import SwiftUI
 
 @main
 struct LEDLabApp: App {
+    @State private var model: LabModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        #if DEBUG
+        if let demo = Demo.model() {
+            _model = State(initialValue: demo)
+            return
+        }
+        #endif
+        _model = State(initialValue: LabModel())
+    }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView(model: model)
         }
-    }
-}
-
-struct ContentView: View {
-    @StateObject private var sender = BadgeSender()
-
-    var body: some View {
-        // The page stays below the status bar and notch, so its sticky header does too.
-        // The page's own colour fills the area behind them.
-        LabWebView(sender: sender)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .ignoresSafeArea(.keyboard)
-            .background(Color("PageBackground").ignoresSafeArea())
-            .sheet(isPresented: $sender.isChoosing, onDismiss: { sender.pickerDismissed() }) {
-                BadgePickerView(sender: sender)
-            }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.saveNow() }
+        }
     }
 }
