@@ -18,7 +18,7 @@
   };
   const base64=bytes=>{let s='';for(const b of bytes)s+=String.fromCharCode(b);return btoa(s)};
   window.LabNative={
-    send:(bytes,onStatus)=>call('send',{data:base64(bytes)},onStatus),
+    send:(bytes,onStatus,careful=false)=>call('send',{data:base64(bytes),careful},onStatus),
     cancel:()=>call('cancel'),
     copy:text=>call('copy',{text}),
     save:(name,text)=>call('save',{name,text}),

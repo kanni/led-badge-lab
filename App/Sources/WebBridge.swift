@@ -41,7 +41,7 @@ final class WebBridge: NSObject, WKNavigationDelegate {
 
         switch command {
         case "send":
-            send(body["data"] as? String ?? "", id: id)
+            send(body["data"] as? String ?? "", careful: body["careful"] as? Bool ?? false, id: id)
         case "cancel":
             sender.cancel()
             reply(id, "done")
@@ -71,7 +71,7 @@ final class WebBridge: NSObject, WKNavigationDelegate {
 
     // MARK: Sending
 
-    private func send(_ base64: String, id: Int) {
+    private func send(_ base64: String, careful: Bool, id: Int) {
         guard !sender.isBusy else {
             reply(id, "error", "The badge is still busy with the last pattern.", code: "busy")
             return
@@ -82,7 +82,7 @@ final class WebBridge: NSObject, WKNavigationDelegate {
         }
         sendID = id
         UIApplication.shared.isIdleTimerDisabled = true // Keep the screen on while sending.
-        _ = sender.start([UInt8](data))
+        _ = sender.start([UInt8](data), careful: careful)
     }
 
     private func handle(_ event: BadgeSender.Event) {

@@ -33,11 +33,11 @@ siboot asks for your Apple Account password. Only enter it in siboot from the of
 
 1. Turn the badge on and briefly press its top button, so that it shows the Bluetooth symbol.
 2. In the app, make a pattern and tap **Send to badge**. The first time, allow Bluetooth.
-3. Keep the app open until it says "All packets sent." A full animation takes about half a minute.
+3. Keep the app open until it says "All packets sent." How long it takes depends on the connection. Without pauses, a full animation should need well under half a minute.
 
 This replaces every message on the badge. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
 
-If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, raise `packetGap` in `App/Sources/BadgeSender.swift`. Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
+If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, set **Sending** to **Careful** below the send button. Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 
 ## Build on a Mac instead
 

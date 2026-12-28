@@ -10,10 +10,15 @@ final class BadgeSender: NSObject, ObservableObject {
 
     // MARK: Settings
 
-    /// Pause after each accepted packet. Badge Magic leaves about 0.1 s. Raise it if a badge garbles data.
-    static let packetGap: TimeInterval = 0.1
+    /// Pause after each packet in careful mode. Badge Magic leaves about 0.1 s.
+    /// Fast mode has no pause, because the badge confirms each packet before the next one goes out.
+    static let carefulGap: TimeInterval = 0.12
+    /// Smallest pause for badges that take packets without confirming them.
+    static let unconfirmedGap: TimeInterval = 0.03
+    static let maxRetries = 3
+    static let retryDelay: TimeInterval = 0.2
     /// How long to look for more badges before using the only one found.
-    static let scanWindow: TimeInterval = 3
+    static let scanWindow: TimeInterval = 1.5
     static let scanTimeout: TimeInterval = 20
     static let pickerTimeout: TimeInterval = 60
     static let connectTimeout: TimeInterval = 10
@@ -72,6 +77,14 @@ final class BadgeSender: NSObject, ObservableObject {
     /// True while iOS has no room for another unconfirmed packet.
     private var awaitingRoom = false
     private var lastPercent = -1
+    private var packetGap: TimeInterval = 0
+    private var retries = 0
+
+    /// The badge that last took a whole pattern. It is used at once when it shows up again.
+    private var lastBadge: String? {
+        get { UserDefaults.standard.string(forKey: "lastBadge") }
+        set { UserDefaults.standard.set(newValue, forKey: "lastBadge") }
+    }
 
     private var stageTimer: DispatchWorkItem?
     private var stepTimer: DispatchWorkItem?
@@ -89,7 +102,7 @@ final class BadgeSender: NSObject, ObservableObject {
     // MARK: Called by the app
 
     /// Returns false, and changes nothing, if a send is already running.
-    func start(_ bytes: [UInt8]) -> Bool {
+    func start(_ bytes: [UInt8], careful: Bool) -> Bool {
         guard phase == .idle else { return false }
         phase = .waitingForBluetooth
         if let problem = BadgePacket.problem(with: bytes) {
@@ -98,6 +111,8 @@ final class BadgeSender: NSObject, ObservableObject {
         }
         packets = BadgePacket.packets(from: bytes)
         nextPacket = 0
+        packetGap = careful ? Self.carefulGap : 0
+        retries = 0
         awaitingConfirmation = false
         awaitingRoom = false
         lastPercent = -1
@@ -281,6 +296,7 @@ final class BadgeSender: NSObject, ObservableObject {
 
     private func packetAccepted() {
         awaitingConfirmation = false
+        retries = 0
         nextPacket += 1
         let percent = nextPacket * 100 / packets.count
         if percent != lastPercent {
@@ -289,13 +305,19 @@ final class BadgeSender: NSObject, ObservableObject {
         }
         if nextPacket == packets.count {
             phase = .finishing
+            lastBadge = peripheral?.identifier.uuidString
             stageTimer?.cancel()
             setStepTimer(Self.finishDelay) { sender in
                 sender.succeed("All packets sent.")
             }
         } else {
-            setStepTimer(Self.packetGap) { sender in
-                sender.writeNext()
+            let gap = writeType == .withResponse ? packetGap : max(packetGap, Self.unconfirmedGap)
+            if gap > 0 {
+                setStepTimer(gap) { sender in
+                    sender.writeNext()
+                }
+            } else {
+                writeNext()
             }
         }
     }
@@ -384,6 +406,10 @@ extension BadgeSender: CBCentralManagerDelegate {
         candidates.append(Candidate(id: peripheral.identifier, peripheral: peripheral,
                                     name: name.isEmpty ? "Unnamed device" : name,
                                     hasBadgeName: hasBadgeName, rssi: rssi))
+        if phase == .scanning && hasBadgeName && peripheral.identifier.uuidString == lastBadge {
+            connect(peripheral)
+            return
+        }
         if phase == .scanning && stepTimer == nil {
             setStepTimer(1.5) { sender in
                 sender.endScanWindow()
@@ -453,6 +479,14 @@ extension BadgeSender: CBPeripheralDelegate {
         }
         if (error as NSError).domain != CBATTErrorDomain {
             connectionLost() // The link broke. The badge did not refuse anything.
+        } else if retries < Self.maxRetries {
+            // The badge may need a moment. Try the same packet again, and go slower from here on.
+            retries += 1
+            packetGap = Self.carefulGap
+            awaitingConfirmation = false
+            setStepTimer(Self.retryDelay) { sender in
+                sender.writeNext()
+            }
         } else if nextPacket == 0 {
             fail("refused", "The badge refused the pattern. If it shows a PIN, turn off Security in the badge menu and try again.")
         } else {
