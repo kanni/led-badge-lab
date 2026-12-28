@@ -1,6 +1,7 @@
 import Foundation
 
 /// A compiled formula. It reads the eleven variables from a buffer, in the order of `Formula.variables`.
+/// A formula that calls `wav` also reads the baked curve, which follows the variables: see `Formula.environmentCount`.
 typealias FormulaNode = (UnsafePointer<Double>) -> Double
 
 struct FormulaError: Error, Equatable {
@@ -11,6 +12,28 @@ struct FormulaError: Error, Equatable {
 enum Formula {
     static let variables = ["x", "y", "u", "v", "r", "th", "t", "a", "b", "c", "d"]
     static let constants: [String: Double] = ["pi": Double.pi, "tau": JS.tau, "e": M_E]
+    /// Where the baked curve starts in the buffer, right after the variables.
+    static let curveSlot = variables.count
+    /// The size of the buffer a formula is given: the variables, then the baked curve that `wav` reads.
+    /// A formula without `wav` only reads the variables.
+    static let environmentCount = variables.count + Curve.bakedCount
+
+    /// A buffer for a formula: the variables as given (missing ones are 0), then the curve, or the sine without one.
+    static func environment(_ values: [Double] = [], curve: [Double]? = nil) -> [Double] {
+        var env = [Double](repeating: 0, count: variables.count)
+        for i in 0..<Swift.min(values.count, variables.count) { env[i] = values[i] }
+        if let curve = curve, curve.count == Curve.count {
+            env += Curve.baked(curve)
+        } else {
+            env += Curve.bakedSine
+        }
+        return env
+    }
+
+    /// Whether a formula may read the curve.
+    static func usesCurve(_ source: String) -> Bool {
+        source.contains("wav")
+    }
 
     static func compile(_ source: String) throws -> FormulaNode {
         if source.utf16.count > 300 {

@@ -153,6 +153,10 @@ struct PatternSettings: Codable, Equatable {
     var inv = false
     var row = 5
     var n = ""
+    /// The curve that `wav` reads: 24 values from -1 to 1. Without one it is a sine. Left out of files when nil.
+    var curve: [Double]?
+    /// How much the size breathes once per loop, 0.05 to 0.8. Left out of files when nil.
+    var pulse: Double?
 
     static let output: [Control] = [
         Control(key: "level", name: "Level", low: -2, high: 2, step: 0.01, start: 0.3),
@@ -167,6 +171,7 @@ struct PatternSettings: Codable, Equatable {
         Control(key: "px", name: "Move x", low: -22, high: 22, step: 0.5, start: 0),
         Control(key: "py", name: "Move y", low: -6, high: 6, step: 0.5, start: 0)
     ]
+    static let pulseDepth = Control(key: "pulse", name: "Breathing", low: 0.05, high: 0.8, step: 0.05, start: 0.25)
     static let frames = Control(key: "N", name: "Frames", low: 4, high: Double(Badge.maxFrames), step: 1, start: 40)
     static let badgeSpeed = Control(key: "speed", name: "Badge speed", low: 1, high: 8, step: 1, start: 4)
     static let moment = Control(key: "at", name: "Moment", low: 0, high: 0.99, step: 0.01, start: 0)

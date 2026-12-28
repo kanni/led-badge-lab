@@ -385,6 +385,7 @@ struct ReferenceScreen: View {
                 Text("noise(x, y, z, p) repeats every p steps of z.")
                 Text("cells(x, y, t) is the distance to the nearest drifting point.")
                 Text("rnd(x, y, z) is a fixed random number for each whole position.")
+                Text("wav(p) is the wave drawn on the main screen. It repeats every 1 of p and swings between -1 and 1.")
             }
         }
         .navigationTitle("Formula Reference")

@@ -86,7 +86,21 @@ enum DesignCleaner {
         g.inv = isTrue(i["inv"])
         g.row = int(i["row"], Badge.height, 5)
         g.n = word(i["n"])
+        g.curve = curve(i["curve"])
+        let pulse = num(i["pulse"], PatternSettings.pulseDepth.low, PatternSettings.pulseDepth.high, 0)
+        g.pulse = pulse != 0 ? pulse : nil
         return g
+    }
+
+    /// A curve is kept only if it is a list of exactly 24 numbers.
+    private static func curve(_ raw: Any?) -> [Double]? {
+        guard let list = raw as? [Any], list.count == Curve.count else { return nil }
+        var values: [Double] = []
+        for item in list {
+            guard let v = number(item) else { return nil }
+            values.append(v)
+        }
+        return Curve.cleaned(values)
     }
 
     private static func text(_ raw: Any?) -> TextSettings {

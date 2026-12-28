@@ -12,6 +12,7 @@ final class PatternSignal {
     private let layers: [Compiled]
     private let g: PatternSettings
     private let rotation: Double
+    private let pulse: Double
     private let env: UnsafeMutablePointer<Double>
 
     init(layers: [Layer], settings: PatternSettings) {
@@ -22,8 +23,20 @@ final class PatternSignal {
         }
         g = settings
         rotation = settings.rot * JS.tau / 360
-        env = UnsafeMutablePointer<Double>.allocate(capacity: Formula.variables.count)
+        pulse = settings.pulse ?? 0
+        env = UnsafeMutablePointer<Double>.allocate(capacity: Formula.environmentCount)
         env.initialize(repeating: 0, count: Formula.variables.count)
+        // The curve follows the variables. It is only worked out when a layer reads it.
+        let slots = env + Formula.curveSlot
+        if layers.contains(where: { $0.on && Formula.usesCurve($0.src) }) {
+            if let curve = settings.curve, curve.count == Curve.count {
+                Curve.bake(curve, into: slots)
+            } else {
+                Curve.bakedSine.withUnsafeBufferPointer { slots.initialize(from: $0.baseAddress!, count: Curve.bakedCount) }
+            }
+        } else {
+            slots.initialize(repeating: 0, count: Curve.bakedCount)
+        }
     }
 
     deinit {
@@ -45,8 +58,14 @@ final class PatternSignal {
             y = y * c - x * s
             x = turned
         }
-        x /= g.zoom
-        y /= g.zoom
+        if pulse != 0 {
+            let zoom = g.zoom * (1 + pulse * sin(JS.tau * t))
+            x /= zoom
+            y /= zoom
+        } else {
+            x /= g.zoom
+            y /= g.zoom
+        }
         if g.sym == 1 || g.sym == 2 { x = -abs(x) }
         if g.sym == 2 { y = -abs(y) }
         if g.sym == 3 {

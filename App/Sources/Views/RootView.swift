@@ -20,6 +20,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    /// What the knobs of the instrument panel tell its display, when the two sit side by side.
+    @State private var panelState = PanelState()
 
     init(model: LabModel) {
         _model = Bindable(wrappedValue: model)
@@ -33,13 +35,13 @@ struct RootView: View {
             Group {
                 if wide {
                     HStack(spacing: 0) {
-                        SidePane(model: model)
+                        sidePane
                             .frame(width: min(max(size.width * 0.44, 300), 520))
                         Divider().ignoresSafeArea()
-                        editor
+                        editor(wide: true)
                     }
                 } else {
-                    editor
+                    editor(wide: false)
                 }
             }
             .environment(\.showsChrome, !wide)
@@ -79,12 +81,34 @@ struct RootView: View {
         .sensoryFeedback(trigger: model.selectedPreset?.id) { _, new in new == nil ? nil : .selection }
     }
 
-    private var editor: some View {
+    private func editor(wide: Bool) -> some View {
         NavigationStack(path: $model.path) {
-            HomeScreen(model: model)
+            home(wide: wide)
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
                 }
+        }
+    }
+
+    /// A pattern is made on the instrument panel. 3D and text keep the earlier first screen for now.
+    @ViewBuilder
+    private func home(wide: Bool) -> some View {
+        if model.design.kind != .pattern {
+            HomeScreen(model: model)
+        } else if wide {
+            InstrumentControlsPane(model: model, state: panelState)
+        } else {
+            InstrumentScreen(model: model)
+        }
+    }
+
+    /// Beside the controls on a wide screen: the badge with the display for a pattern, the preview alone otherwise.
+    @ViewBuilder
+    private var sidePane: some View {
+        if model.design.kind == .pattern {
+            InstrumentSidePane(model: model, state: panelState)
+        } else {
+            SidePane(model: model)
         }
     }
 

@@ -68,7 +68,9 @@ final class EngineTests: XCTestCase {
 
     func testEveryFunctionIsListed() {
         XCTAssertEqual(Set(FormulaFunctions.names), Set(FormulaFunctions.table.keys))
-        XCTAssertEqual(FormulaFunctions.names.count, 34)
+        // 34 functions of the web version, and wav, which reads the curve of the design.
+        XCTAssertEqual(FormulaFunctions.names.count, 35)
+        XCTAssertEqual(FormulaFunctions.table.filter { $0.value.readsCurve }.map { $0.key }, ["wav"])
         for function in LayerFunction.all {
             XCTAssertNil(Formula.problem(in: function.source), function.key)
             XCTAssertEqual(function.sliders.count, 4)

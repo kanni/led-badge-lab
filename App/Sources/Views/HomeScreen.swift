@@ -142,6 +142,19 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
+            MoreMenuItems(model: model)
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+    }
+}
+
+/// What the More menu holds, so that the key on the instrument panel can show the same.
+struct MoreMenuItems: View {
+    let model: LabModel
+
+    var body: some View {
+        Group {
             Section {
                 Button {
                     model.keep()
@@ -180,8 +193,6 @@ struct MoreMenu: View {
                     Label("Settings…", systemImage: "gearshape")
                 }
             }
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
         }
     }
 }
