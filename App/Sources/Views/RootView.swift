@@ -48,7 +48,7 @@ struct RootView: View {
         }
         .sheet(item: $model.sheet) { kind in
             switch kind {
-            case .presets: PresetsSheet(model: model)
+            case .presets: PresetBrowser(model: model)
             case .shapes: ShapesSheet(model: model)
             case .fonts: FontsSheet(model: model)
             case .designs: DesignsSheet(model: model)
@@ -90,26 +90,19 @@ struct RootView: View {
         }
     }
 
-    /// A pattern is made on the instrument panel. 3D and text keep the earlier first screen for now.
+    /// Every kind of design is made on the instrument panel; its rows follow the kind.
     @ViewBuilder
     private func home(wide: Bool) -> some View {
-        if model.design.kind != .pattern {
-            HomeScreen(model: model)
-        } else if wide {
+        if wide {
             InstrumentControlsPane(model: model, state: panelState)
         } else {
             InstrumentScreen(model: model)
         }
     }
 
-    /// Beside the controls on a wide screen: the badge with the display for a pattern, the preview alone otherwise.
-    @ViewBuilder
+    /// Beside the controls on a wide screen: the badge with the display, the status line and the send key.
     private var sidePane: some View {
-        if model.design.kind == .pattern {
-            InstrumentSidePane(model: model, state: panelState)
-        } else {
-            SidePane(model: model)
-        }
+        InstrumentSidePane(model: model, state: panelState)
     }
 
     @ViewBuilder
@@ -134,21 +127,6 @@ struct RootView: View {
         case .look: LookScreen(model: model)
         case .background: BackgroundScreen(model: model)
         }
-    }
-}
-
-/// The preview and the send button beside the controls, on iPad and on an iPhone held sideways.
-struct SidePane: View {
-    let model: LabModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PreviewPanel(model: model)
-                .padding([.horizontal, .top])
-            SendBar(model: model)
-            Spacer(minLength: 0)
-        }
-        .background(Color(.systemGroupedBackground))
     }
 }
 

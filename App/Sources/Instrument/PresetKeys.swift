@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The preset strip: step through the presets, see the name, and the keys for a random design, Undo and More.
+/// The preset strip: step through the presets of the current kind, see the name, and the keys for a random design, Undo and More.
 struct PresetKeys: View {
     let model: LabModel
     /// The place in the list that was chosen last, to step on from after the design has been changed.
@@ -17,16 +17,39 @@ struct PresetKeys: View {
         return list
     }()
 
-    private var currentIndex: Int? {
+    /// The list the arrows step through: the patterns, the 3D presets or the text styles.
+    static func list(for kind: DesignKind) -> [Preset] {
+        switch kind {
+        case .pattern: return all
+        case .solid: return Presets.solids
+        case .text: return Presets.texts
+        }
+    }
+
+    private var presets: [Preset] {
+        Self.list(for: model.design.kind)
+    }
+
+    private func currentIndex(in list: [Preset]) -> Int? {
         let design: Design = model.design
-        return Self.all.firstIndex { $0.design.sameLook(as: design) }
+        guard design.isText else {
+            return list.firstIndex { $0.design.sameLook(as: design) }
+        }
+        // A text preset is a style, whatever the text says.
+        let text: String = design.x.text
+        return list.firstIndex { preset in
+            var styled: Design = preset.design
+            styled.x.text = text
+            return styled.sameLook(as: design)
+        }
     }
 
     var body: some View {
-        let index: Int? = currentIndex
+        let list: [Preset] = presets
+        let index: Int? = currentIndex(in: list)
         HStack(spacing: Panel.keySpacing) {
             arrowKey("arrowtriangle.left.fill", name: "Previous Preset") { step(-1, from: index) }
-            nameDisplay(index)
+            nameDisplay(index, in: list)
             arrowKey("arrowtriangle.right.fill", name: "Next Preset") { step(1, from: index) }
             textKey("RANDOM", name: "Random Design", width: 50) { model.surprise() }
                 .disabled(model.isThinking)
@@ -41,7 +64,7 @@ struct PresetKeys: View {
     }
 
     private func step(_ by: Int, from index: Int?) {
-        let all: [Preset] = Self.all
+        let all: [Preset] = presets
         guard !all.isEmpty else { return }
         let base: Int = index ?? lastIndex ?? (by > 0 ? -1 : 0)
         let next: Int = ((base + by) % all.count + all.count) % all.count
@@ -80,21 +103,31 @@ struct PresetKeys: View {
         }
     }
 
-    private func shownName(_ index: Int?) -> String {
-        if let index = index { return Self.all[index].name }
-        let name: String = model.design.name
-        return name.isEmpty ? "My pattern" : name + " *"
+    private func shownName(_ index: Int?, in list: [Preset]) -> String {
+        if let index = index, index < list.count { return list[index].name }
+        let design: Design = model.design
+        switch design.kind {
+        case .pattern:
+            return design.name.isEmpty ? "My pattern" : design.name + " *"
+        case .solid:
+            let name: String = design.o.n.isEmpty ? design.o.solid.name : design.o.n
+            return name + " *"
+        case .text:
+            // The name of a text is the text itself, which the display shows already.
+            return design.x.pixelFont.name + " *"
+        }
     }
 
-    private func shownPlace(_ index: Int?) -> String {
+    private func shownPlace(_ index: Int?, in list: [Preset]) -> String {
         if model.isThinking { return "LOOKING" }
         guard let index = index else { return "CHANGED" }
-        return String(format: "%02d/%02d", index + 1, Self.all.count)
+        return String(format: "%02d/%02d", index + 1, list.count)
     }
 
     /// The small display with the name. A tap opens all presets.
-    private func nameDisplay(_ index: Int?) -> some View {
-        let name: String = shownName(index)
+    private func nameDisplay(_ index: Int?, in list: [Preset]) -> some View {
+        let name: String = shownName(index, in: list)
+        let place: String = shownPlace(index, in: list)
         let shape = RoundedRectangle(cornerRadius: Panel.corner, style: .continuous)
         return Button {
             model.sheet = .presets
@@ -105,7 +138,7 @@ struct PresetKeys: View {
                     .foregroundStyle(Panel.lit(tint))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text(shownPlace(index))
+                Text(place)
                     .font(Panel.mono(8, weight: .medium))
                     .foregroundStyle(tint.color(0.6, white: 0.2))
                     .lineLimit(1)
@@ -131,6 +164,7 @@ struct MoreKey: View {
     let model: LabModel
 
     var body: some View {
+        let kind: DesignKind = model.design.kind
         Menu {
             Section {
                 Button {
@@ -143,10 +177,27 @@ struct MoreKey: View {
                 } label: {
                     Label("Adjust…", systemImage: "slider.horizontal.3")
                 }
-                Button {
-                    model.path.append(Route.advanced)
-                } label: {
-                    Label("Edit in Detail…", systemImage: "square.3.layers.3d")
+                // A text has no further screen: its Adjust screen holds all there is.
+                if kind != .text {
+                    Button {
+                        model.path.append(Route.advanced)
+                    } label: {
+                        Label("Edit in Detail…", systemImage: "square.3.layers.3d")
+                    }
+                }
+                if kind == .solid {
+                    Button {
+                        model.sheet = .shapes
+                    } label: {
+                        Label("All Shapes…", systemImage: "cube")
+                    }
+                }
+                if kind == .text {
+                    Button {
+                        model.sheet = .fonts
+                    } label: {
+                        Label("All Fonts…", systemImage: "textformat")
+                    }
                 }
             }
             MoreMenuItems(model: model)

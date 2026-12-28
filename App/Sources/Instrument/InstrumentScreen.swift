@@ -3,7 +3,7 @@ import SwiftUI
 extension PanelState {
     /// What the display shows large while a knob turns: its name and value.
     func readout(for model: LabModel) -> Readout? {
-        guard let knob = shownKnob else { return nil }
+        guard let knob = shownKnob, PanelKnobs.knobs(for: model.design).contains(knob) else { return nil }
         let reading: KnobReading = PanelKnobs.reading(knob, model: model, state: self)
         return Readout(title: reading.title, value: reading.text)
     }
@@ -32,7 +32,16 @@ struct PanelMetrics {
     }
 }
 
-/// The main screen for a pattern, as an instrument: the badge, the display with the curve, and the panel of controls.
+extension PanelState {
+    /// True while the keyboard is up for the text line. Then only the badge, the display and the key row stay,
+    /// so that they fit above the keyboard.
+    func typing(in model: LabModel) -> Bool {
+        isTyping && model.design.isText
+    }
+}
+
+/// The main screen, as an instrument: the badge, the display, and the panel of controls.
+/// The rows are the same for a pattern, a 3D shape and a text; what each row holds follows the kind.
 struct InstrumentScreen: View {
     let model: LabModel
     @State private var state = PanelState()
@@ -45,13 +54,16 @@ struct InstrumentScreen: View {
     }
 
     private func column(_ metrics: PanelMetrics) -> some View {
-        VStack(spacing: metrics.spacing) {
+        let typing: Bool = state.typing(in: model)
+        return VStack(spacing: metrics.spacing) {
             InstrumentBadge(model: model)
             InstrumentGlass(model: model, state: state)
             InstrumentControls(model: model, state: state, metrics: metrics)
             StatusLine(model: model)
-            BottomKeys(model: model)
-                .frame(height: metrics.bottomHeight)
+            if !typing {
+                BottomKeys(model: model)
+                    .frame(height: metrics.bottomHeight)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.top, metrics.top)
@@ -78,9 +90,25 @@ struct InstrumentGlass: View {
     let state: PanelState
 
     var body: some View {
-        InstrumentDisplay(model: model, readout: state.readout(for: model))
-            .frame(maxWidth: .infinity, minHeight: 150, maxHeight: .infinity)
+        // With the keyboard up the display may get low: the text line is what has to stay.
+        let lowest: CGFloat = state.typing(in: model) ? 64 : 150
+        display
+            .frame(maxWidth: .infinity, minHeight: lowest, maxHeight: .infinity)
             .layoutPriority(1)
+    }
+
+    /// The curve for a pattern, the turning pad for a 3D shape, the text line and its tape for a text.
+    @ViewBuilder
+    private var display: some View {
+        let readout: Readout? = state.readout(for: model)
+        switch model.design.kind {
+        case .pattern:
+            InstrumentDisplay(model: model, readout: readout)
+        case .solid:
+            TurnDisplay(model: model, readout: readout)
+        case .text:
+            TextDisplay(model: model, readout: readout, state: state)
+        }
     }
 }
 
@@ -91,14 +119,44 @@ struct InstrumentControls: View {
     let metrics: PanelMetrics
 
     var body: some View {
+        let kind: DesignKind = model.design.kind
         VStack(spacing: metrics.spacing) {
-            WaveKeys(model: model)
+            keyRow(kind)
                 .frame(height: metrics.waveHeight)
-            KnobRow(model: model, state: state, knobSize: metrics.knobSize)
+            if !state.typing(in: model) {
+                KnobRow(model: model, state: state, knobSize: metrics.knobSize)
+                lampRow(kind)
+                    .frame(height: metrics.lampHeight)
+                // Each kind has its own list, so the place in it is not carried over.
+                PresetKeys(model: model)
+                    .id(kind)
+                    .frame(height: metrics.presetHeight)
+            }
+        }
+    }
+
+    /// Wave shapes for a pattern, motions for a 3D shape, movements for a text.
+    @ViewBuilder
+    private func keyRow(_ kind: DesignKind) -> some View {
+        switch kind {
+        case .pattern:
+            WaveKeys(model: model)
+        case .solid:
+            MotionKeys(model: model, height: metrics.waveHeight)
+        case .text:
+            MoveKeys(model: model, state: state, height: metrics.waveHeight)
+        }
+    }
+
+    @ViewBuilder
+    private func lampRow(_ kind: DesignKind) -> some View {
+        switch kind {
+        case .pattern:
             LampKeys(model: model)
-                .frame(height: metrics.lampHeight)
-            PresetKeys(model: model)
-                .frame(height: metrics.presetHeight)
+        case .solid:
+            SolidLampKeys(model: model)
+        case .text:
+            TextLampKeys(model: model)
         }
     }
 }
@@ -113,8 +171,10 @@ struct InstrumentSidePane: View {
             InstrumentBadge(model: model)
             InstrumentGlass(model: model, state: state)
             StatusLine(model: model)
-            SendKey(model: model)
-                .frame(height: 50)
+            if !state.typing(in: model) {
+                SendKey(model: model)
+                    .frame(height: 50)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.top, 6)
@@ -142,10 +202,13 @@ struct InstrumentControlsPane: View {
     private var column: some View {
         var metrics = PanelMetrics()
         metrics.knobSize = 56
+        let typing: Bool = state.typing(in: model)
         return VStack(spacing: metrics.spacing) {
             InstrumentControls(model: model, state: state, metrics: metrics)
-            BottomKeys(model: model, showsSend: false)
-                .frame(height: 44)
+            if !typing {
+                BottomKeys(model: model, showsSend: false)
+                    .frame(height: 44)
+            }
         }
         .frame(maxWidth: 520)
         .padding(.horizontal, 10)

@@ -8,6 +8,8 @@ final class PanelState {
     private(set) var shownKnob: KnobID?
     /// The Amount knob shows what was asked for while a finger is on it, not what came out.
     var wantedAmount: Double?
+    /// True while the text line of the display has the keyboard. The rows below the key row make room for it then.
+    var isTyping = false
 
     @ObservationIgnored private var showCount = 0
 
@@ -27,9 +29,11 @@ final class PanelState {
     }
 }
 
-/// The five knobs of the panel, from left to right.
+/// The knobs of the panel. A pattern has the first five; 3D and text have their own, and share the speed.
 enum KnobID: String, CaseIterable, Identifiable {
     case shape, size, amount, speed, angle
+    case solidShape, solidSize, copies, roll
+    case font, layout, spacing
 
     var id: String { rawValue }
 }
@@ -75,12 +79,29 @@ struct KnobReading {
     }
 }
 
-/// Reads and sets the knobs for a pattern.
+/// Reads and sets the knobs. Those of 3D and text are in `ModeKnobs.swift`.
 enum PanelKnobs {
+    /// The knobs a design shows, from left to right.
+    static func knobs(for design: Design) -> [KnobID] {
+        switch design.kind {
+        case .pattern:
+            return [.shape, .size, .amount, .speed, .angle]
+        case .solid:
+            return [.solidShape, .solidSize, .copies, .speed, .roll]
+        case .text:
+            // Still text has no speed, so the knob goes.
+            return design.isStill ? [.font, .layout, .spacing] : [.font, .layout, .spacing, .speed]
+        }
+    }
+
     static func reading(_ knob: KnobID, model: LabModel, state: PanelState) -> KnobReading {
         let design: Design = model.design
         var r = KnobReading()
         switch knob {
+        case .solidShape, .solidSize, .copies, .roll:
+            return solidReading(knob, design: design)
+        case .font, .layout, .spacing:
+            return textReading(knob, design: design)
         case .shape:
             let all: [Geometry] = Instrument.geometries
             let current: Geometry? = Instrument.geometry(of: design)
@@ -175,6 +196,10 @@ enum PanelKnobs {
         let key: String = now.editKey
         let name: String = now.editName
         switch knob {
+        case .solidShape, .solidSize, .copies, .roll:
+            setSolid(knob, to: value, key: key, name: name, model: model)
+        case .font, .layout, .spacing:
+            setText(knob, to: value, key: key, name: name, model: model)
         case .shape:
             let all: [Geometry] = Instrument.geometries
             let index = Int(value.rounded())

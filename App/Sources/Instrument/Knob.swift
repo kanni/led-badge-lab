@@ -289,7 +289,7 @@ struct KnobTicks: Shape {
     }
 }
 
-/// The five knobs in their recessed box.
+/// The knobs of the current kind in their recessed box: five for a pattern and a 3D shape, four or three for a text.
 struct KnobRow: View {
     let model: LabModel
     let state: PanelState
@@ -297,7 +297,7 @@ struct KnobRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(KnobID.allCases) { knob in
+            ForEach(PanelKnobs.knobs(for: model.design)) { knob in
                 Knob(reading: PanelKnobs.reading(knob, model: model, state: state), size: knobSize,
                      onTouch: { active in PanelKnobs.touch(knob, active: active, model: model, state: state) },
                      onChange: { value in PanelKnobs.set(knob, to: value, model: model, state: state) })
