@@ -1,27 +1,81 @@
-# LED Lab for iPhone and iPad
+# LED Lab
 
-Makes looping animations and still images for a 44 x 11 Bluetooth LED badge and sends them straight to it. Choose a flowing pattern, a spinning 3D wireframe or a text in one of 18 pixel fonts, change it step by step, then tap **Send to Badge**. It works offline. It sends pictures and text only and never changes the badge's firmware.
+**Animations, 3D shapes and text for a 44 x 11 Bluetooth LED badge, made on your iPhone or iPad.**
 
-Version 3 is a native SwiftUI app. Needs iOS 17 or later. It installs over versions 1 and 2 and takes over the designs you kept there.
+<p align="center">
+  <img src="docs/patterns.gif" width="700" alt="Six moving patterns on LED badges">
+</p>
 
-## 1. Build it on GitHub
+LED Lab is a native SwiftUI app. Pick a starting point, change it step by step, and tap **Send to Badge**. It works offline, needs no account, and needs iOS 17 or later.
 
-1. A push to `main` starts a build. You can also open **Actions > Build IPA > Run workflow**.
-2. The build runs the unit tests first, then makes the IPA.
-3. When it is done, the file `LEDFunctionLab-unsigned.ipa` is under **Releases > Latest build**. Each build replaces it.
+<p align="center">
+  <img src="docs/screens/home.png" width="24%" alt="The first screen with a pattern">
+  <img src="docs/screens/home3d.png" width="24%" alt="The first screen with a 3D cube">
+  <img src="docs/screens/text.png" width="24%" alt="The first screen with a text">
+  <img src="docs/screens/fonts.png" width="24%" alt="The font picker">
+</p>
 
-In a private repository, builds use up your included Actions minutes, and macOS minutes count for more than Linux ones. Changes to the README alone do not start a build.
+## Features
 
-## 2. Install it with siboot
+### Patterns
+
+Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six layers of functions. Change the size, amount, speed and symmetry, or open a layer and write your own formula. The signal scope shows how a formula turns into LEDs.
+
+<p align="center">
+  <img src="docs/screens/layer.png" width="24%" alt="One layer of a pattern with its sliders">
+  <img src="docs/screens/scope.png" width="24%" alt="The signal scope">
+</p>
+
+### 3D shapes
+
+<p align="center">
+  <img src="docs/solids.gif" width="700" alt="A cube, a heart, a planet, a tunnel, a spring and a cube in front of a plasma">
+</p>
+
+22 shapes that spin, swing, tumble, bounce or fly towards you. Turn them by dragging, show up to five copies, and put a pattern behind them.
+
+<p align="center">
+  <img src="docs/screens/adjust3d.png" width="24%" alt="Turning a 3D shape by dragging">
+  <img src="docs/screens/shapes.png" width="24%" alt="The 3D shapes">
+</p>
+
+### Text
+
+<p align="center">
+  <img src="docs/text.gif" width="700" alt="Text that scrolls, waves, types, blinks and shows on two lines">
+</p>
+
+- **18 pixel fonts** that fit 11 rows: tiny, monospaced, proportional and big.
+- **Two lines** or **double height** with the tiny fonts, which are 5 LEDs high. **Double width** with every font.
+- **Seven movements:** still, scroll, word by word, roll up, typewriter, wave and blink.
+- Accents work, and common emoji such as ❤️ and ⭐ turn into small symbols.
+
+**Scroll** lets the badge move the text itself, so it can be up to 200 characters long. The other movements are animations of at most 40 frames.
+
+<p align="center">
+  <img src="docs/screens/textTwo.png" width="24%" alt="Text on two lines">
+  <img src="docs/screens/presetsText.png" width="24%" alt="The text styles">
+</p>
+
+### And also
+
+- A live preview, random designs, undo and redo.
+- **My Designs** keeps up to 100 designs, which you can rename, share and open again.
+- Export as a Badge Magic file.
+- Dark mode, large text, VoiceOver, and a side by side layout on iPad.
+
+<p align="center">
+  <img src="docs/screens/ipad.png" width="70%" alt="LED Lab on an iPad">
+</p>
+
+## Install
 
 The IPA is unsigned, so iOS will not open it directly. [siboot](https://github.com/FrizzleM/siboot) signs it with your own Apple Account and installs it, on the iPhone itself.
 
-1. In Safari, sign in to GitHub, open the repository's **Releases** page and download `LEDFunctionLab-unsigned.ipa`. It lands in Files, under Downloads.
+1. In Safari, open [the latest build](../../releases/tag/latest-build) and download `LEDFunctionLab-unsigned.ipa`. It lands in Files, under Downloads.
 2. Set up siboot as its own page describes, including Developer Mode and its Loopback connection. Then type `siboot` in a-Shell.
 3. On the **Install** tab, choose the IPA from Files and tap **Install**.
 4. The first time, trust your Apple Account in **Settings > General > VPN & Device Management**.
-
-siboot can also install from a link, but only if anyone can open that link. For a private repository, use Files.
 
 With a free Apple Account the app stops opening after 7 days. Refresh it before then under **My apps** in siboot, which keeps its data. To update, install the new IPA the same way without deleting the app. iOS allows three apps signed with a free account at a time.
 
@@ -29,25 +83,23 @@ siboot asks for your Apple Account password. Only enter it in siboot from the of
 
 **Other ways:** SideStore, AltStore and Sideloadly can install the same IPA, also with the 7 day limit.
 
-## 3. Send a pattern
+## Send to the badge
 
 1. Turn the badge on and briefly press its top button, so that it shows the Bluetooth symbol.
-2. In the app, choose **Patterns**, **3D** or **Text** at the top, pick a preset and tap **Send to Badge**. The first time, allow Bluetooth.
+2. In the app, choose **Pattern**, **3D** or **Text** at the top, pick a preset and tap **Send to Badge**. The first time, allow Bluetooth.
 3. Keep the app open until it says "All packets sent."
 
-This replaces every message on the badge. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
+This replaces every message on the badge. The app sends pictures and text only and never changes the badge's firmware. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
 
 If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **More** menu (the circle with three dots) and set **Sending** to **Careful**.
 
 The same menu keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
 
-For text, the four tiny fonts are 5 LEDs high, so they also fit on two lines or at double height. **Scroll** lets the badge move the text itself, so it can be up to 200 characters long. The other movements are animations of at most 40 frames. Common emoji such as ❤️ and ⭐ turn into small symbols.
+## Build it yourself
 
-Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
+**On GitHub:** a push to `main` runs the unit tests, builds the app and puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. You can also open **Actions > Build IPA > Run workflow**. Changes to the README alone do not start a build. In a private repository, builds use up your included Actions minutes.
 
-## Build on a Mac instead
-
-With Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash scripts/build_ipa.sh` for the IPA. To run it from Xcode, use `xcodegen generate`, open `LEDFunctionLab.xcodeproj`, choose your team under **Signing & Capabilities**, change the bundle identifier to one of your own, and press Run.
+**On a Mac:** with Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash scripts/build_ipa.sh` for the IPA. To run it from Xcode, use `xcodegen generate`, open `LEDFunctionLab.xcodeproj`, choose your team under **Signing & Capabilities**, change the bundle identifier to one of your own, and press Run.
 
 ## For developers
 
@@ -55,4 +107,11 @@ With Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash 
 - `Tests` compares it with golden data in `Tests/Fixtures`, which was exported from the web version's JavaScript: every frame of every preset, 300 further designs, formulas, and the bytes sent to the badge. Run the tests with **Product > Test** in Xcode.
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
+- Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
+
+## Credits
+
+The fonts are bitmaps made from Tiny5, Micro 5, Silkscreen, Bitcount, Press Start 2P, Jersey 10, Terminus and the X Window System fonts. Their authors and licences are in [App/FontLicenses.txt](App/FontLicenses.txt).
+
+LED Lab is an independent project. It is not connected to any badge maker or to Badge Magic.
