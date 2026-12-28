@@ -110,7 +110,9 @@ The same menu keeps a design, shares it as a Badge Magic file, and copies it for
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
 
-## Credits
+## License and credits
+
+The code is under the [MIT License](LICENSE). The fonts in `App/Sources/Engine/FontData.swift` are not: they keep the licences of their authors, mostly the SIL Open Font License. Keep `App/FontLicenses.txt` with any copy of them.
 
 The fonts are bitmaps made from Tiny5, Micro 5, Silkscreen, Bitcount, Press Start 2P, Jersey 10, Terminus and the X Window System fonts. Their authors and licences are in [App/FontLicenses.txt](App/FontLicenses.txt).
 
