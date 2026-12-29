@@ -9,6 +9,15 @@ rm -rf build
 mkdir -p build/Payload
 xcodegen generate
 
+# AltStore compares build numbers. Run numbers are scoped to each workflow.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  lane=1
+  [[ $GITHUB_REF == refs/heads/main ]] || lane=2
+  set -- "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER.$lane.$GITHUB_RUN_ATTEMPT"
+else
+  set --
+fi
+
 xcodebuild build -quiet \
   -project LEDFunctionLab.xcodeproj \
   -scheme LEDFunctionLab \
@@ -17,7 +26,7 @@ xcodebuild build -quiet \
   -derivedDataPath build/DerivedData \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY=""
+  CODE_SIGN_IDENTITY="" "$@"
 
 app="build/DerivedData/Build/Products/Release-iphoneos/LEDFunctionLab.app"
 for file in LEDFunctionLab Info.plist Assets.car; do
