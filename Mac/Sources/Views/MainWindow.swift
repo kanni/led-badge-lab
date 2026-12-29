@@ -8,8 +8,9 @@ struct MainWindow: View {
     @Bindable var model: FlashModel
     @State private var isDropTarget = false
 
-    /// The form does not report how tall its rows are, so it gets the height of its fullest state.
-    private static let formHeight: CGFloat = 372
+    /// The form does not report how tall its rows are, so it gets the height its rows need:
+    /// one row without a file, four with one.
+    private var formHeight: CGFloat { model.file == nil ? 280 : 400 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,7 +23,7 @@ struct MainWindow: View {
                 BadgeSection(connection: model.connection)
             }
             .formStyle(.grouped)
-            .frame(height: Self.formHeight)
+            .frame(height: formHeight)
             Divider()
             FlashBar(model: model)
                 .background(.bar)
