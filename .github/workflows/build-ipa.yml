@@ -6,11 +6,14 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - ".gitignore"
-      - "docs/**"
-      - "LICENSE"
+    # Only the files that go into the iOS app. The Mac app, the homepage, the other workflows and the
+    # scripts beside the build do not start a build. After a change to this file or to
+    # scripts/version_ipa.py, start the workflow by hand.
+    paths:
+      - "App/**"
+      - "Tests/**"
+      - "project.yml"
+      - "scripts/build_ipa.sh"
 
 # macOS minutes cost more in private repositories, so a newer run replaces an older one.
 concurrency:
