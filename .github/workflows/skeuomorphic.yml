@@ -21,7 +21,8 @@ jobs:
     runs-on: xcode-27
     permissions:
       contents: write # Only for the skeuomorphic-preview prerelease.
-    timeout-minutes: 35  # the screenshots alone take about 20 minutes
+    # The screenshots alone take about 20 minutes.
+    timeout-minutes: 35
     env:
       PROJECT: LEDFunctionLab.xcodeproj
       SCHEME: LEDFunctionLab
