@@ -65,6 +65,14 @@ struct FlasherApp: App {
 /// Quits with the window, but never during a flash: a flash that is interrupted leaves the badge without firmware.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Started from a command line for a screenshot, the app would stay behind the others.
+        if Launch.demoState != nil {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }

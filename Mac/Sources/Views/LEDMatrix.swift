@@ -38,6 +38,12 @@ struct LEDMatrix: View {
     /// Black margin between the LEDs and the frame.
     private static let border: CGFloat = 6
     static let outer = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
+    /// The height of the whole badge, frame included, when it is this wide.
+    static func height(forWidth width: CGFloat) -> CGFloat {
+        let edge = 2 * (border + 4)
+        return (width - edge) * CGFloat(Badge.height) / CGFloat(Badge.width) + edge
+    }
     private static let window = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
     var body: some View {

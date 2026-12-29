@@ -9,11 +9,13 @@ struct MainWindow: View {
     @State private var isDropTarget = false
 
     /// The form does not report how tall its rows are, so it gets the height of its fullest state.
-    private static let formHeight: CGFloat = 410
+    private static let formHeight: CGFloat = 372
 
     var body: some View {
         VStack(spacing: 0) {
+            // A fixed size: the window takes its size from its content, and the badge alone has none.
             BadgeSign(model: model, isDropTarget: isDropTarget)
+                .frame(width: 428, height: LEDMatrix.height(forWidth: 428))
                 .padding(16)
             Form {
                 FirmwareSection(model: model)

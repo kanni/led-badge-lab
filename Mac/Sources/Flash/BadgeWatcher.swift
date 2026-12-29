@@ -16,7 +16,10 @@ enum BadgeConnection: Equatable {
     /// "lean 1a2b3c4.": the version is what follows. Any other serial number is shown as it is.
     static func version(fromSerialNumber serial: String?) -> String? {
         guard var text = serial?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
-        if text.hasPrefix("lean ") {
+        // Trimmed, a serial number of "lean " alone is just "lean".
+        if text == "lean" {
+            text = ""
+        } else if text.hasPrefix("lean ") {
             text = String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces)
         }
         return text.isEmpty ? nil : text
