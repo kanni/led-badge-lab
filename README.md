@@ -112,9 +112,15 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 
 ## Flash firmware from a Mac
 
+<p align="center"><img src="docs/mac/icon.png" width="96" alt=""></p>
+
 **LED Badge Flasher** is a small Mac app that puts a firmware file (`.bin`) on the badge over USB. It is separate from LED Lab and needs macOS 14 or later.
 
-<!-- mac screenshot -->
+<p align="center">
+  <img src="docs/mac/ready.png" width="32%" alt="LED Badge Flasher with a firmware file chosen and a badge connected">
+  <img src="docs/mac/flashing.png" width="32%" alt="LED Badge Flasher writing the firmware, with a progress bar on the drawn badge">
+  <img src="docs/mac/done.png" width="32%" alt="LED Badge Flasher after a flash: the drawn badge shows DONE">
+</p>
 
 **Get it:** download `LEDBadgeFlasher-mac.zip` from [the latest build](https://github.com/kanni/led-badge-lab/releases/tag/latest-build), open the zip and move the app to your Applications folder.
 
@@ -122,11 +128,11 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 
 **Flash:**
 
-1. Choose the `.bin` file for your board.
+1. Choose the `.bin` file for your board, or drop it on the window. The firmware files are in the releases of [led-badge-firmware](https://github.com/kanni/led-badge-firmware/releases): one for the USB-C badge, one for the Micro USB badge.
 2. Press **Flash Badge**.
 3. Hold **KEY2** on the badge for 3 seconds. The app does the rest and says when it is done.
 
-Use a USB cable that carries data. Many cables that come with small gadgets only charge, and the Mac then never sees the badge.
+Connect one badge only, and use a USB cable that carries data. Many cables that come with small gadgets only charge, and the Mac then never sees the badge.
 
 Flashing replaces the badge's firmware. Only use a file that was made for your board.
 
