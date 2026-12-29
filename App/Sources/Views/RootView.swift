@@ -20,6 +20,8 @@ struct RootView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasAppeared = false
+    /// What the knobs of the instrument panel tell its display, when the two sit side by side.
+    @State private var panelState = PanelState()
 
     init(model: LabModel) {
         _model = Bindable(wrappedValue: model)
@@ -33,20 +35,20 @@ struct RootView: View {
             Group {
                 if wide {
                     HStack(spacing: 0) {
-                        SidePane(model: model)
-                            .frame(width: min(max(size.width * 0.44, 300), 520))
+                        sidePane
+                            .frame(width: RootView.sideWidth(in: size))
                         Divider().ignoresSafeArea()
-                        editor
+                        editor(wide: true)
                     }
                 } else {
-                    editor
+                    editor(wide: false)
                 }
             }
             .environment(\.showsChrome, !wide)
         }
         .sheet(item: $model.sheet) { kind in
             switch kind {
-            case .presets: PresetsSheet(model: model)
+            case .presets: PresetBrowser(model: model)
             case .shapes: ShapesSheet(model: model)
             case .fonts: FontsSheet(model: model)
             case .designs: DesignsSheet(model: model)
@@ -79,13 +81,36 @@ struct RootView: View {
         .sensoryFeedback(trigger: model.selectedPreset?.id) { _, new in new == nil ? nil : .selection }
     }
 
-    private var editor: some View {
+    /// The width of the left side on a wide screen. Upright it takes half; lying down a little less,
+    /// but enough that the controls beside it do not get wider than they can use (about 540 points).
+    private static func sideWidth(in size: CGSize) -> CGFloat {
+        let share: CGFloat = size.height > size.width ? 0.5 : 0.44
+        let wanted: CGFloat = max(size.width * share, 300, size.width - 541)
+        return min(wanted, 640)
+    }
+
+    private func editor(wide: Bool) -> some View {
         NavigationStack(path: $model.path) {
-            HomeScreen(model: model)
+            home(wide: wide)
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
                 }
         }
+    }
+
+    /// Every kind of design is made on the instrument panel; its rows follow the kind.
+    @ViewBuilder
+    private func home(wide: Bool) -> some View {
+        if wide {
+            InstrumentControlsPane(model: model, state: panelState)
+        } else {
+            InstrumentScreen(model: model)
+        }
+    }
+
+    /// Beside the controls on a wide screen: the badge with the display, the status line and the send key.
+    private var sidePane: some View {
+        InstrumentSidePane(model: model, state: panelState)
     }
 
     @ViewBuilder
@@ -110,21 +135,6 @@ struct RootView: View {
         case .look: LookScreen(model: model)
         case .background: BackgroundScreen(model: model)
         }
-    }
-}
-
-/// The preview and the send button beside the controls, on iPad and on an iPhone held sideways.
-struct SidePane: View {
-    let model: LabModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PreviewPanel(model: model)
-                .padding([.horizontal, .top])
-            SendBar(model: model)
-            Spacer(minLength: 0)
-        }
-        .background(Color(.systemGroupedBackground))
     }
 }
 

@@ -17,20 +17,22 @@ struct TextPlan {
 
     // MARK: Making
 
-    private static var recent: [(settings: TextSettings, plan: TextPlan)] = []
+    private static var recent: [(settings: TextSettings, limit: Int, plan: TextPlan)] = []
     private static let lock = NSLock()
 
     /// The plan for a text. The latest ones are kept, because the preview asks for them all the time.
     static func of(_ settings: TextSettings) -> TextPlan {
+        // How long an animation may get follows from the badge, so a plan is only good for one limit.
+        let limit = Badge.frameLimit()
         lock.lock()
-        if let known = recent.first(where: { $0.settings == settings }) {
+        if let known = recent.first(where: { $0.settings == settings && $0.limit == limit }) {
             lock.unlock()
             return known.plan
         }
         lock.unlock()
         let plan = TextRender(settings).plan()
         lock.lock()
-        recent.insert((settings, plan), at: 0)
+        recent.insert((settings, limit, plan), at: 0)
         if recent.count > 6 { recent.removeLast() }
         lock.unlock()
         return plan
@@ -276,14 +278,16 @@ struct TextRender {
     private func turnPages(_ plan: inout TextPlan) {
         let (pictures, clipped) = pages()
         plan.clippedRows = clipped
-        plan.isCut = pictures.count > Badge.maxFrames
-        let shown = pictures.prefix(Badge.maxFrames).map(TextRender.centred)
+        let limit = Badge.frameLimit()
+        // With room to spare every page gets its full time, so a long text plays to its end.
+        plan.isCut = pictures.count > limit
+        let shown = pictures.prefix(limit).map(TextRender.centred)
         guard !shown.isEmpty else {
             plan.frames = [TextRender.blank]
             return
         }
         let rolls = x.move == .roll
-        let each = min(rolls ? 16 : 8, Badge.maxFrames / shown.count)
+        let each = min(rolls ? 16 : 8, limit / shown.count)
         let steps = rolls ? min(6, each / 2) : 0
         for (i, page) in shown.enumerated() {
             let before = shown[(i + shown.count - 1) % shown.count]
@@ -308,7 +312,7 @@ struct TextRender {
             return
         }
         let pause = 8, first = 1
-        let steps = min(text.count, Badge.maxFrames - pause - first)
+        let steps = min(text.count, Badge.frameLimit() - pause - first)
         plan.frames = Array(repeating: TextRender.blank, count: first)
         for step in 1...steps {
             let typed = picture(line(text.prefix(text.count * step / steps)), topBit: spot.topBit)

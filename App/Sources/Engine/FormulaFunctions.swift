@@ -7,10 +7,17 @@ struct FormulaFunction {
     var body: Body?
     /// Set for min and max, which take any number of values.
     var fold: ((Double, Double) -> Double)?
+    /// Set for wav, which reads the curve of the design from the buffer.
+    var readsCurve = false
 
     func node(_ arguments: [FormulaNode]) -> FormulaNode {
         let count = arguments.count
         let nan = Double.nan
+        if readsCurve {
+            let a = arguments[0]
+            let slot = Formula.curveSlot
+            return { env in Curve.read(env + slot, a(env)) }
+        }
         if let fold = fold {
             if count == 1 {
                 let a = arguments[0]
@@ -51,7 +58,7 @@ enum FormulaFunctions {
     static let names = [
         "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "sign", "floor", "ceil", "round",
         "sqrt", "exp", "log", "pow", "hypot", "min", "max", "mod", "fract", "clamp", "mix", "step",
-        "smooth", "rad", "tri", "saw", "bxor", "band", "bor", "noise", "cells", "rnd"
+        "smooth", "rad", "tri", "saw", "wav", "bxor", "band", "bor", "noise", "cells", "rnd"
     ]
 
     private static func one(_ f: @escaping (Double) -> Double) -> FormulaFunction {
@@ -99,6 +106,7 @@ enum FormulaFunctions {
         table["rad"] = one { $0 * JS.tau / 360 }
         table["tri"] = one { 4 * abs($0 - ($0 + 0.5).rounded(.down)) - 1 }
         table["saw"] = one { 2 * ($0 - ($0 + 1e-9).rounded(.down)) - 1 }
+        table["wav"] = FormulaFunction(body: nil, fold: nil, readsCurve: true)
         table["bxor"] = bits { $0 ^ $1 }
         table["band"] = bits { $0 & $1 }
         table["bor"] = bits { $0 | $1 }

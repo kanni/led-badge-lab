@@ -1,0 +1,142 @@
+name: Instrument check
+
+# Only for the skeuomorphic branch: builds, tests, takes simulator screenshots and builds the unsigned IPA.
+# It never touches the latest-build or native-swift-preview releases.
+# A commit message with [build-only] stops after compiling the app and the tests, which costs fewer minutes.
+# The IPA and the screenshots also go to one prerelease, skeuomorphic-preview, where a phone can download them.
+on:
+  push:
+    branches: [skeuomorphic]
+    paths: ["App/**", "Tests/**", "project.yml", "scripts/**", ".github/workflows/skeuomorphic.yml"]
+
+concurrency:
+  group: skeuomorphic
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: xcode-27
+    permissions:
+      contents: write # Only for the skeuomorphic-preview prerelease.
+    # The screenshots alone take about 20 minutes.
+    timeout-minutes: 35
+    env:
+      PROJECT: LEDFunctionLab.xcodeproj
+      SCHEME: LEDFunctionLab
+      DD: build/DerivedData
+      BUILD_ONLY: ${{ contains(github.event.head_commit.message, '[build-only]') }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Tools and simulators
+        run: |
+          xcodebuild -version
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          devices = []
+          for runtime, items in data["devices"].items():
+              if "iOS" not in runtime:
+                  continue
+              for d in items:
+                  devices.append((runtime, d["name"], d["udid"]))
+          devices.sort(reverse=True)  # newest iOS first
+          def pick(names):
+              for name in names:
+                  for runtime, n, udid in devices:
+                      if n == name:
+                          return udid
+              return ""
+          # The smallest current iPhone: if the screens fit there, they fit on the larger ones.
+          print("PHONE=" + (pick(["iPhone 17e", "iPhone 16e", "iPhone 17", "iPhone 18 Pro"]) or (devices[0][2] if devices else "")))
+          print("PAD=" + pick(["iPad (A16)", "iPad Air 11-inch (M4)", "iPad Air 11-inch (M3)", "iPad mini (A17 Pro)"]))
+          PY
+      - name: Generate the project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      # First, and before any simulator runs: starting a simulator keeps this small machine busy for minutes.
+      - name: Build the unsigned IPA
+        id: ipa
+        if: env.BUILD_ONLY != 'true'
+        continue-on-error: true
+        run: |
+          status=0
+          bash scripts/build_ipa.sh > /tmp/ipa-build.log 2>&1 || status=$?
+          tail -n 40 /tmp/ipa-build.log | cut -c1-900
+          mkdir -p build/logs build/shots && cp /tmp/ipa-build.log build/logs/
+          [ -f build/LEDFunctionLab-unsigned.ipa ] && cp build/LEDFunctionLab-unsigned.ipa /tmp/LEDFunctionLab-unsigned.ipa
+          exit $status
+      - name: Build the app for the simulator
+        id: app
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p build/logs build/shots
+          xcodebuild build -quiet -project "$PROJECT" -scheme "$SCHEME" -configuration Debug \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$DD" 2>&1 | tee build/logs/app-build.log
+      - name: Build the unit tests
+        id: testbuild
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -quiet -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "generic/platform=iOS Simulator" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$DD" 2>&1 | tee build/logs/tests-build.log
+      - name: Run the unit tests
+        id: tests
+        if: env.BUILD_ONLY != 'true' && steps.testbuild.outcome == 'success'
+        continue-on-error: true
+        run: |
+          xcrun simctl bootstatus "$PHONE" -b > /dev/null
+          xcodebuild test-without-building -project "$PROJECT" -scheme "$SCHEME" -destination "id=$PHONE" \
+            -derivedDataPath "$DD" > build/logs/tests.log 2>&1 || true
+          grep -E "GOLDEN|error:|: error|failed|Executed|\*\* TEST" build/logs/tests.log | cut -c1-900 | head -150 || true
+          grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" build/logs/tests.log
+      - name: Take screenshots
+        if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
+        run: |
+          bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$PAD"
+      - name: Update the skeuomorphic-preview prerelease
+        if: always() && env.BUILD_ONLY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=skeuomorphic-preview
+          notes="Preview of the instrument interface from the skeuomorphic branch, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Instrument preview" --notes "$notes"
+          if ls build/shots/*.png >/dev/null 2>&1; then
+            (cd build/shots && zip -q /tmp/screenshots.zip *.png)
+            gh release upload "$tag" /tmp/screenshots.zip --clobber
+          fi
+          if [ "${{ steps.app.outcome }}" = success ] && [ -f /tmp/LEDFunctionLab-unsigned.ipa ]; then
+            gh release upload "$tag" /tmp/LEDFunctionLab-unsigned.ipa --clobber
+          fi
+          gh release edit "$tag" --prerelease --notes "$notes"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: logs
+          path: build/logs
+      - uses: actions/upload-artifact@v6
+        if: always() && env.BUILD_ONLY != 'true'
+        with:
+          name: screenshots
+          path: build/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: always() && env.BUILD_ONLY != 'true'
+        with:
+          name: LEDFunctionLab-unsigned
+          path: build/LEDFunctionLab-unsigned.ipa
+          if-no-files-found: ignore
+      - name: Result
+        run: |
+          echo "app: ${{ steps.app.outcome }}, test build: ${{ steps.testbuild.outcome }}, tests: ${{ steps.tests.outcome }}, ipa: ${{ steps.ipa.outcome }}"
+          [ "${{ steps.app.outcome }}" = success ] && [ "${{ steps.testbuild.outcome }}" = success ] || exit 1
+          [ "$BUILD_ONLY" = true ] && exit 0
+          [ "${{ steps.tests.outcome }}" = success ] && [ "${{ steps.ipa.outcome }}" = success ]

@@ -6,7 +6,18 @@ typealias Frame = [UInt16]
 enum Badge {
     static let width = 44
     static let height = 11
+    /// The most frames the original firmware takes in one animation.
     static let maxFrames = 40
+    /// The most frames any badge takes: on and off with the lean firmware.
+    static let longFrames = LeanBadge.maxFrames(shaded: false)
+    /// The firmware the user's badge runs. The model sets it when the app starts and when the setting changes,
+    /// before anything is drawn for it; it is only read everywhere else.
+    static var firmware = Firmware.original
+
+    /// The most frames one animation may have on the user's badge.
+    static func frameLimit(shaded: Bool = false) -> Int {
+        firmware == .lean ? LeanBadge.maxFrames(shaded: shaded) : maxFrames
+    }
     static let allRows: UInt16 = 2047
     /// Frames per second for each badge speed. Speed 1 was measured on a real badge, the rest are scaled.
     static let framesPerSecond: [Double] = [1.2, 1.3, 2, 2.4, 2.8, 4.5, 7.5, 15].map { $0 * 2.5 }
@@ -153,6 +164,12 @@ struct PatternSettings: Codable, Equatable {
     var inv = false
     var row = 5
     var n = ""
+    /// The curve that `wav` reads: 24 values from -1 to 1. Without one it is a sine. Left out of files when nil.
+    var curve: [Double]?
+    /// How much the size breathes once per loop, 0.05 to 0.8. Left out of files when nil.
+    var pulse: Double?
+    /// 16 levels of brightness in place of on and off, for a badge with the lean firmware. Left out of files when nil.
+    var soft: Bool?
 
     static let output: [Control] = [
         Control(key: "level", name: "Level", low: -2, high: 2, step: 0.01, start: 0.3),
@@ -167,7 +184,9 @@ struct PatternSettings: Codable, Equatable {
         Control(key: "px", name: "Move x", low: -22, high: 22, step: 0.5, start: 0),
         Control(key: "py", name: "Move y", low: -6, high: 6, step: 0.5, start: 0)
     ]
-    static let frames = Control(key: "N", name: "Frames", low: 4, high: Double(Badge.maxFrames), step: 1, start: 40)
+    static let pulseDepth = Control(key: "pulse", name: "Breathing", low: 0.05, high: 0.8, step: 0.05, start: 0.25)
+    /// Files may hold as many frames as the lean firmware takes. How many play follows from the badge: `Design.frameCount`.
+    static let frames = Control(key: "N", name: "Frames", low: 4, high: Double(Badge.longFrames), step: 1, start: 40)
     static let badgeSpeed = Control(key: "speed", name: "Badge speed", low: 1, high: 8, step: 1, start: 4)
     static let moment = Control(key: "at", name: "Moment", low: 0, high: 0.99, step: 0.01, start: 0)
     static let repeats = Control(key: "mv", name: "Repeats per loop", low: -3, high: 3, step: 1, start: 1)

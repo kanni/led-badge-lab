@@ -24,6 +24,8 @@ struct AppState: Equatable {
     var hasSent = false
     var hasTurned = false
     var ledTint = LEDTint.yellow
+    /// The firmware of the user's badge. The app follows what it finds when it connects.
+    var firmware = Firmware.original
 
     static let maxKept = 100
 }
@@ -51,6 +53,7 @@ final class Store {
         let hasSent: Bool
         let hasTurned: Bool
         let ledTint: String
+        let firmware: String
     }
 
     let url: URL
@@ -92,6 +95,7 @@ final class Store {
         state.hasSent = root["hasSent"] as? Bool ?? false
         state.hasTurned = root["hasTurned"] as? Bool ?? false
         state.ledTint = (root["ledTint"] as? String).flatMap { LEDTint(rawValue: $0) } ?? .yellow
+        state.firmware = (root["firmware"] as? String).flatMap { Firmware(rawValue: $0) } ?? .original
         return state
     }
 
@@ -99,7 +103,7 @@ final class Store {
         let file = File(version: version, design: state.design,
                         kept: state.kept.map { File.Kept(id: $0.id.uuidString, design: $0.design) },
                         careful: state.careful, hasSent: state.hasSent, hasTurned: state.hasTurned,
-                        ledTint: state.ledTint.rawValue)
+                        ledTint: state.ledTint.rawValue, firmware: state.firmware.rawValue)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(file)

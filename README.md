@@ -8,18 +8,20 @@
   <img src="docs/patterns.gif" width="700" alt="Six moving patterns on LED badges">
 </p>
 
-LED Lab is a native SwiftUI app. Pick a starting point, change it step by step, and tap **Send to Badge**. It works offline, needs no account, and needs iOS 17 or later.
+LED Lab is a native SwiftUI app that works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, and tap **Send**. It works offline, needs no account, and needs iOS 17 or later.
 
 <p align="center">
   <img src="docs/screens/home.png" width="24%" alt="The first screen with a pattern">
   <img src="docs/screens/home3d.png" width="24%" alt="The first screen with a 3D cube">
   <img src="docs/screens/text.png" width="24%" alt="The first screen with a text">
-  <img src="docs/screens/fonts.png" width="24%" alt="The font picker">
+  <img src="docs/screens/presets.png" width="24%" alt="All presets with moving previews">
 </p>
 
 ## Features
 
 ### Patterns
+
+Draw one wave with your finger and the app sweeps it over the badge as lines, rings, rays, a spiral and more. The display shows the wave, the field it makes, and the level above which the LEDs light. Five knobs set shape, size, amount, speed and angle; six keys add mirror, twist, ripple, pulse, invert and the output style.
 
 Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six layers of functions. Change the size, amount, speed and symmetry, or open a layer and write your own formula. The signal scope shows how a formula turns into LEDs.
 
@@ -58,6 +60,18 @@ Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six 
   <img src="docs/screens/textTwo.png" width="24%" alt="Text on two lines">
   <img src="docs/screens/presetsText.png" width="24%" alt="The text styles">
 </p>
+
+### Custom firmware
+
+A badge with the [lean firmware](https://github.com/kanni/led-badge-firmware) can do more, and the app uses it. Nothing changes for a badge with the firmware it came with.
+
+- **Long animations:** up to 1395 frames in place of 40. Texts that type, roll or go word by word play to their end, and **Frames** under **MORE > Edit in Detail… > Time** goes all the way up.
+- **Shades:** the **SHADES** key gives every LED of a pattern one of 16 levels of brightness, with soft edges in place of on and off. For a 3D shape, **BACKDROP** has a third state that dims the pattern behind it. An animation with shades holds up to 465 frames.
+- **Live:** the **LIVE** key next to **TEXT** turns the badge into a small display that follows the phone. **START** connects, and the badge keeps following until **STOP**.
+  - **Camera:** a frame on the picture marks the part the badge shows: drag to move it, pinch to zoom. Knobs set brightness, contrast and the number of shades (16, 4 or 2), keys flip the camera and freeze the picture.
+  - **Subtitles:** the badge shows what you say, as a line of text that follows your voice. The app listens with the microphone the phone is using, so with earphones in it is theirs, and recognises speech on the device where your language allows it. Choose the font, the speed and the language; the line moves out after a few quiet seconds.
+
+The app asks the badge which firmware it runs each time it connects, and follows the answer. **Settings > Badge** shows the choice and lets you change it by hand.
 
 ### And also
 

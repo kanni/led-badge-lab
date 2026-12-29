@@ -121,6 +121,23 @@ enum Export {
         return bytes
     }
 
+    /// The animation as the lean firmware stores it: one clip, at the time per frame of the badge speed,
+    /// with levels of brightness if `shades` has them. Nil if it has more frames than fit; a long scrolling
+    /// text is then better sent the old way, where the badge scrolls it itself.
+    static func container(for design: Design, frames: [Frame], shades: [Shades]?, room: Int = LeanBadge.room) throws -> [UInt8]? {
+        var clip = BadgeClip(frames: frames, shades: shades)
+        // A still picture is one frame. How long it shows makes no difference; a long time lets the badge rest.
+        clip.milliseconds = frames.count == 1 ? 1000 : LeanBadge.frameTime(speed: design.speed)
+        if clip.count > LeanBadge.maxFrames(shaded: shades != nil, room: room) { return nil }
+        guard let bytes = LeanBadge.container([clip]) else {
+            throw ExportError(message: "The badge data is not valid, so nothing was sent.")
+        }
+        if let problem = LeanBadge.problem(with: bytes, room: room) {
+            throw ExportError(message: problem)
+        }
+        return bytes
+    }
+
     /// The code that the web badge editor takes under Import JSON.
     static func editorCode(for design: Design, frames: [Frame]) -> String {
         guard let message = messages(for: design, frames: frames).first else { return "" }
