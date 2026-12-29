@@ -24,6 +24,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>LED Lab shows a part of the camera's picture on your LED badge in Live mode. Nothing is recorded or stored.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LED Lab listens with the microphone to show what you say on your LED badge in Live mode. Nothing is recorded or stored.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>LED Lab turns what you say into text for your LED badge in Live mode. Where your language allows it, this happens on the device.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>LED Lab uses Bluetooth to find your LED badge and send patterns to it.</string>
 	<key>UIApplicationSceneManifest</key>

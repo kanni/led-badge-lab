@@ -67,7 +67,9 @@ A badge with the [lean firmware](https://github.com/kanni/led-badge-firmware) ca
 
 - **Long animations:** up to 1395 frames in place of 40. Texts that type, roll or go word by word play to their end, and **Frames** under **MORE > Edit in Detail… > Time** goes all the way up.
 - **Shades:** the **SHADES** key gives every LED of a pattern one of 16 levels of brightness, with soft edges in place of on and off. For a 3D shape, **BACKDROP** has a third state that dims the pattern behind it. An animation with shades holds up to 465 frames.
-- **Live:** the **LIVE** key next to **TEXT** turns the badge into a small display for the camera. A frame on the picture marks the part the badge shows: drag to move it, pinch to zoom. Knobs set brightness, contrast and the number of shades (16, 4 or 2), keys choose the camera and freeze the picture. **START** connects, and the badge follows the camera until **STOP**.
+- **Live:** the **LIVE** key next to **TEXT** turns the badge into a small display that follows the phone. **START** connects, and the badge keeps following until **STOP**.
+  - **Camera:** a frame on the picture marks the part the badge shows: drag to move it, pinch to zoom. Knobs set brightness, contrast and the number of shades (16, 4 or 2), keys flip the camera and freeze the picture.
+  - **Subtitles:** the badge shows what you say, as a line of text that follows your voice. The app listens with the microphone the phone is using, so with earphones in it is theirs, and recognises speech on the device where your language allows it. Choose the font, the speed and the language; the line moves out after a few quiet seconds.
 
 The app asks the badge which firmware it runs each time it connects, and follows the answer. **Settings > Badge** shows the choice and lets you change it by hand.
 

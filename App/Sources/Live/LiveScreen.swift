@@ -8,7 +8,7 @@ struct LiveBadge: View {
         LEDMatrix(frame: nil, shades: model.live.shades)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Badge Preview")
-            .accessibilityValue("Live picture from the camera")
+            .accessibilityValue(model.live.source == .camera ? "Live picture from the camera" : "What you say, as moving text")
             .accessibilityAddTraits(.isImage)
     }
 }
@@ -41,9 +41,81 @@ struct LiveLayout {
     }
 }
 
-/// The display of the Live screen: the camera's picture, with a frame around the part that the badge shows.
-/// Drag to move the frame, pinch to make it smaller or larger.
+/// The display of the Live screen: the camera's picture, or what was said.
 struct LiveDisplay: View {
+    let model: LabModel
+    var readout: Readout?
+
+    var body: some View {
+        switch model.live.source {
+        case .camera:
+            CameraDisplay(model: model, readout: readout)
+        case .subtitles:
+            SubtitleDisplay(model: model, readout: readout)
+        }
+    }
+}
+
+/// What was said last, in plain letters, with the language that is listened for.
+struct SubtitleDisplay: View {
+    let model: LabModel
+    var readout: Readout?
+    @Environment(\.ledTint) private var tint
+
+    var body: some View {
+        let live: LiveController = model.live
+        let caption: String = live.caption
+        ModeGlass {
+            ZStack(alignment: .bottomLeading) {
+                Color.clear
+                if let problem = live.problem {
+                    Text(problem)
+                        .font(Panel.text(12, weight: .medium))
+                        .foregroundStyle(Panel.label)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if caption.isEmpty {
+                    Text("Say something.")
+                        .font(Panel.text(12, weight: .medium))
+                        .foregroundStyle(Panel.dim)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    // The newest words are at the bottom. Older ones leave at the top.
+                    Text(caption)
+                        .font(Panel.mono(15, weight: .medium))
+                        .foregroundStyle(tint.color(white: 0.4))
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 10)
+                        .padding(.bottom, 24)
+                        .clipped()
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                ReadoutPlate(readout: readout)
+            }
+            .overlay(alignment: .bottomLeading) {
+                GlassCaption(text: live.problem == nil ? "LISTENING" : "MICROPHONE")
+                    .padding(.leading, 10)
+                    .padding(.bottom, 6)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                GlassCaption(text: live.language.uppercased())
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 6)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("What Was Said")
+        .accessibilityValue(live.problem ?? (caption.isEmpty ? "Nothing yet" : caption))
+    }
+}
+
+/// The camera's picture, with a frame around the part that the badge shows.
+/// Drag to move the frame, pinch to make it smaller or larger.
+struct CameraDisplay: View {
     let model: LabModel
     var readout: Readout?
 
@@ -180,11 +252,43 @@ struct LiveDisplay: View {
 
 /// The knobs of the Live screen: how large the part is, and how its greys become light.
 enum LiveKnobs {
-    static let all: [KnobID] = [.liveZoom, .liveBrightness, .liveContrast, .liveLevels]
+    static func knobs(for source: LiveSource) -> [KnobID] {
+        switch source {
+        case .camera: return [.liveZoom, .liveBrightness, .liveContrast, .liveLevels]
+        case .subtitles: return [.liveFont, .liveSpeed]
+        }
+    }
 
-    static func reading(_ knob: KnobID, look: LiveLook) -> KnobReading {
+    static func reading(_ knob: KnobID, live: LiveController) -> KnobReading {
+        let look: LiveLook = live.look
         var r = KnobReading()
         switch knob {
+        case .liveFont:
+            let all: [PixelFont] = PixelFont.all
+            let index: Int = all.firstIndex { $0.key == live.subtitleLook.font } ?? 0
+            r.title = "FONT"
+            r.text = all[index].name.uppercased()
+            r.spoken = all[index].name
+            r.value = Double(index)
+            r.low = 0
+            r.high = Double(max(all.count - 1, 1))
+            r.step = 1
+            r.reset = Double(all.firstIndex { $0.key == "headline" } ?? 0)
+            r.clicks = true
+            r.tickCount = all.count
+            r.showsArc = false
+        case .liveSpeed:
+            let control: Control = SubtitleLook.speeds
+            r.title = "SPEED"
+            r.text = "\(live.subtitleLook.speed)"
+            r.spoken = "\(live.subtitleLook.speed) of 4"
+            r.value = Double(live.subtitleLook.speed)
+            r.low = control.low
+            r.high = control.high
+            r.step = control.step
+            r.reset = control.start
+            r.clicks = true
+            r.tickCount = 4
         case .liveZoom:
             let control: Control = LiveLook.zooms
             r.title = "ZOOM"
@@ -237,6 +341,12 @@ enum LiveKnobs {
 
     static func set(_ knob: KnobID, to value: Double, live: LiveController) {
         switch knob {
+        case .liveFont:
+            let all: [PixelFont] = PixelFont.all
+            let index: Int = min(max(Int(value.rounded()), 0), all.count - 1)
+            live.editSubtitles { $0.font = all[index].key }
+        case .liveSpeed:
+            live.editSubtitles { $0.speed = min(max(Int(value.rounded()), 1), 4) }
         case .liveZoom:
             live.edit { $0.zoom = value }
         case .liveBrightness:
@@ -258,10 +368,9 @@ struct LiveKnobRow: View {
 
     var body: some View {
         let live: LiveController = model.live
-        let look: LiveLook = live.look
         HStack(alignment: .top, spacing: 0) {
-            ForEach(LiveKnobs.all) { knob in
-                Knob(reading: LiveKnobs.reading(knob, look: look), size: knobSize,
+            ForEach(LiveKnobs.knobs(for: live.source)) { knob in
+                Knob(reading: LiveKnobs.reading(knob, live: live), size: knobSize,
                      onTouch: { active in
                          if active { state.show(knob) } else { state.release(knob) }
                      },
@@ -277,7 +386,7 @@ struct LiveKnobRow: View {
 
 // MARK: Keys
 
-/// The key row of the Live screen: which camera, and a key that holds the picture still.
+/// The key row of the Live screen: what the badge shows, and the keys that go with it.
 struct LiveSourceKeys: View {
     let model: LabModel
     @Environment(\.ledTint) private var tint
@@ -285,14 +394,23 @@ struct LiveSourceKeys: View {
     var body: some View {
         let live: LiveController = model.live
         HStack(spacing: Panel.keySpacing) {
-            key("BACK CAMERA", name: "Back Camera", isOn: !live.usesFront) {
-                live.setFront(false)
+            key("CAMERA", name: "Camera", isOn: live.source == .camera) {
+                live.setSource(.camera)
             }
-            key("FRONT CAMERA", name: "Front Camera", isOn: live.usesFront) {
-                live.setFront(true)
+            key("SUBTITLES", name: "Subtitles", isOn: live.source == .subtitles) {
+                live.setSource(.subtitles)
             }
-            key("FREEZE", name: "Freeze the Picture", isOn: live.isFrozen) {
-                live.setFrozen(!live.isFrozen)
+            if live.source == .camera {
+                key("FLIP", name: live.usesFront ? "Use the Back Camera" : "Use the Front Camera", isOn: false) {
+                    live.setFront(!live.usesFront)
+                }
+                key("FREEZE", name: "Freeze the Picture", isOn: live.isFrozen) {
+                    live.setFrozen(!live.isFrozen)
+                }
+            } else {
+                key("CLEAR", name: "Clear the Text", isOn: false) {
+                    live.clearSubtitles()
+                }
             }
         }
     }
@@ -320,9 +438,34 @@ struct LiveLampKeys: View {
     let model: LabModel
 
     var body: some View {
+        if model.live.source == .camera {
+            cameraKeys
+        } else {
+            subtitleKeys
+        }
+    }
+
+    private var subtitleKeys: some View {
+        let live: LiveController = model.live
+        let look: SubtitleLook = live.subtitleLook
+        return HStack(spacing: Panel.keySpacing) {
+            LampKey(title: "CAPITALS", detail: look.capitals ? "ON" : "OFF", isOn: look.capitals) {
+                live.editSubtitles { $0.capitals.toggle() }
+            }
+            LampKey(title: "INVERT", detail: look.invert ? "ON" : "OFF", isOn: look.invert) {
+                live.editSubtitles { $0.invert.toggle() }
+            }
+            LampKey(title: "LANGUAGE", detail: live.language.uppercased(), isOn: live.languages.count > 1, isStepped: true) {
+                live.nextLanguage()
+            }
+            .disabled(live.languages.count < 2)
+        }
+    }
+
+    private var cameraKeys: some View {
         let live: LiveController = model.live
         let look: LiveLook = live.look
-        HStack(spacing: Panel.keySpacing) {
+        return HStack(spacing: Panel.keySpacing) {
             LampKey(title: "AUTO", detail: look.auto ? "ON" : "OFF", isOn: look.auto) {
                 live.edit { $0.auto.toggle() }
             }

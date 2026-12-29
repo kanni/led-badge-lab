@@ -5,8 +5,8 @@ extension PanelState {
     func readout(for model: LabModel) -> Readout? {
         guard let knob = shownKnob else { return nil }
         if model.isLive {
-            guard LiveKnobs.all.contains(knob) else { return nil }
-            let reading: KnobReading = LiveKnobs.reading(knob, look: model.live.look)
+            guard LiveKnobs.knobs(for: model.live.source).contains(knob) else { return nil }
+            let reading: KnobReading = LiveKnobs.reading(knob, live: model.live)
             return Readout(title: reading.title, value: reading.text)
         }
         guard PanelKnobs.knobs(for: model.design).contains(knob) else { return nil }

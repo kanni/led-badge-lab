@@ -36,6 +36,7 @@ enum KnobID: String, CaseIterable, Identifiable {
     case font, layout, spacing
     /// The Live screen has its own four. They are read and set in `LiveKnobs`.
     case liveZoom, liveBrightness, liveContrast, liveLevels
+    case liveFont, liveSpeed
 
     var id: String { rawValue }
 }
@@ -104,8 +105,8 @@ enum PanelKnobs {
             return solidReading(knob, design: design)
         case .font, .layout, .spacing:
             return textReading(knob, design: design)
-        case .liveZoom, .liveBrightness, .liveContrast, .liveLevels:
-            return LiveKnobs.reading(knob, look: model.live.look)
+        case .liveZoom, .liveBrightness, .liveContrast, .liveLevels, .liveFont, .liveSpeed:
+            return LiveKnobs.reading(knob, live: model.live)
         case .shape:
             let all: [Geometry] = Instrument.geometries
             let current: Geometry? = Instrument.geometry(of: design)
@@ -204,7 +205,7 @@ enum PanelKnobs {
             setSolid(knob, to: value, key: key, name: name, model: model)
         case .font, .layout, .spacing:
             setText(knob, to: value, key: key, name: name, model: model)
-        case .liveZoom, .liveBrightness, .liveContrast, .liveLevels:
+        case .liveZoom, .liveBrightness, .liveContrast, .liveLevels, .liveFont, .liveSpeed:
             LiveKnobs.set(knob, to: value, live: model.live)
         case .shape:
             let all: [Geometry] = Instrument.geometries

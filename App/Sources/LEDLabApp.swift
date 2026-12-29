@@ -21,6 +21,7 @@ struct LEDLabApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.saveNow() }
+            if phase != .inactive { model.live.setInFront(phase == .active) }
         }
     }
 }

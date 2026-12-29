@@ -2,10 +2,28 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// The Live screen's state: the camera, how its picture becomes a frame, and the frame itself.
-/// Each picture is turned into the 44 x 11 LEDs here, shown in the app and handed to the badge.
+/// What the badge shows live.
+enum LiveSource: String, CaseIterable {
+    /// A part of the camera's picture.
+    case camera
+    /// What is said, as a line of text that follows the voice.
+    case subtitles
+}
+
+/// The Live screen's state: the camera or the microphone, how what they give becomes a frame, and the frame itself.
+/// Each picture, and each step of the line of text, is turned into the 44 x 11 LEDs here, shown in the app
+/// and handed to the badge.
 @Observable
 final class LiveController {
+    private(set) var source = LiveSource.camera
+    /// How spoken words are lettered. Changed with `editSubtitles`.
+    private(set) var subtitleLook = SubtitleLook()
+    /// The end of what was said, for the display.
+    private(set) var caption = ""
+    /// The language that is listened for, such as en-US, and the ones to choose from.
+    private(set) var language = ""
+    private(set) var languages: [String] = []
+
     /// How the picture becomes a frame. Changed with `edit`.
     private(set) var look = LiveLook()
     /// What the badge shows now.
@@ -24,13 +42,27 @@ final class LiveController {
     @ObservationIgnored weak var send: SendController?
     @ObservationIgnored private let camera = CameraFeed()
     @ObservationIgnored private var last = GreyImage()
+    @ObservationIgnored private let speech = SpeechFeed()
+    @ObservationIgnored private var ticker = SubtitleTicker()
+    @ObservationIgnored private var transcript = ""
+    @ObservationIgnored private var clock: Timer?
+    @ObservationIgnored private var stepsSinceSend = 0
+    /// True while the Live screen is open but the app is not in front.
+    @ObservationIgnored private var isResting = false
 
     init() {
+        speech.onText = { [weak self] text in
+            self?.hear(text)
+        }
+        speech.onProblem = { [weak self] text in
+            guard let self = self, self.source == .subtitles else { return }
+            if self.problem != text { self.problem = text }
+        }
         camera.onImage = { [weak self] image in
             self?.take(image)
         }
         camera.onProblem = { [weak self] text in
-            guard let self = self else { return }
+            guard let self = self, self.source == .camera else { return }
             if self.problem != text { self.problem = text }
         }
     }
@@ -43,17 +75,127 @@ final class LiveController {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        isResting = false
         isFrozen = false
-        camera.start(front: usesFront)
+        startSource()
     }
 
-    /// Stops the camera, and the connection to the badge if there is one.
+    /// Stops the camera or the microphone, and the connection to the badge if there is one.
     func stop() {
         guard isRunning else { return }
         isRunning = false
-        camera.stop()
+        isResting = false
+        stopSource()
         send?.stopLive()
     }
+
+    /// The app left the screen, or came back. Without it in front nothing is filmed and nothing is listened to.
+    func setInFront(_ inFront: Bool) {
+        guard isRunning, inFront == isResting else { return }
+        isResting = !inFront
+        if inFront {
+            startSource()
+        } else {
+            stopSource()
+        }
+    }
+
+    /// Changes what the badge shows. A connection to the badge stays.
+    func setSource(_ next: LiveSource) {
+        guard next != source else { return }
+        if isRunning && !isResting { stopSource() }
+        source = next
+        problem = nil
+        if isRunning && !isResting { startSource() }
+    }
+
+    private func startSource() {
+        switch source {
+        case .camera:
+            camera.start(front: usesFront)
+        case .subtitles:
+            if languages.isEmpty {
+                languages = SpeechFeed.languages()
+                if !languages.contains(language) { language = languages.first ?? "en-US" }
+            }
+            ticker.clear()
+            transcript = ""
+            caption = ""
+            shades = Shade.dark
+            speech.clear()
+            speech.start(language: language)
+            // The line moves by itself, also while nobody speaks.
+            clock?.invalidate()
+            let timer = Timer(timeInterval: 1 / SubtitleTicker.rate, repeats: true) { [weak self] _ in
+                self?.stepSubtitles()
+            }
+            // In the common modes, so that the line keeps moving while a finger is on a knob.
+            RunLoop.main.add(timer, forMode: .common)
+            clock = timer
+        }
+    }
+
+    private func stopSource() {
+        camera.stop()
+        speech.stop()
+        clock?.invalidate()
+        clock = nil
+    }
+
+    // MARK: Subtitles
+
+    func editSubtitles(_ change: (inout SubtitleLook) -> Void) {
+        var next = subtitleLook
+        change(&next)
+        guard next != subtitleLook else { return }
+        subtitleLook = next
+        ticker.hear(transcript, look: next)
+    }
+
+    /// Steps to the next language of the user's that the recogniser knows.
+    func nextLanguage() {
+        guard languages.count > 1, let index = languages.firstIndex(of: language) else { return }
+        language = languages[(index + 1) % languages.count]
+        if isRunning && source == .subtitles { speech.start(language: language) }
+    }
+
+    /// Takes the text off the badge and forgets it. Listening goes on.
+    func clearSubtitles() {
+        ticker.clear()
+        transcript = ""
+        caption = ""
+        speech.clear()
+    }
+
+    private func hear(_ text: String) {
+        guard isRunning, source == .subtitles else { return }
+        transcript = text
+        ticker.hear(text, look: subtitleLook)
+        let end: String = String(text.suffix(160))
+        if end != caption { caption = end }
+        // Words that left the badge long ago are forgotten, so that an hour of talk stays light.
+        let settled: Int = speech.settledWords
+        if settled > 400 {
+            speech.drop(words: 300)
+            ticker.dropped(300)
+            transcript = transcript.split(whereSeparator: { $0.isWhitespace }).dropFirst(300).joined(separator: " ")
+        }
+    }
+
+    private func stepSubtitles() {
+        guard isRunning, source == .subtitles else { return }
+        let next: Shades = Shade.of(ticker.step())
+        stepsSinceSend += 1
+        let changed: Bool = next != shades
+        if changed { shades = next }
+        // A standing line is sent again once a second, in case a frame was lost on the way.
+        if changed || stepsSinceSend >= Int(SubtitleTicker.rate) {
+            stepsSinceSend = 0
+            send?.showLive(next)
+        }
+    }
+
+    // MARK: Camera
 
     func edit(_ change: (inout LiveLook) -> Void) {
         var next = look
@@ -70,7 +212,7 @@ final class LiveController {
         // A camera that looks at the user shows them as a mirror would.
         look.mirror = front
         isFrozen = false
-        if isRunning { camera.start(front: front) }
+        if isRunning && source == .camera { camera.start(front: front) }
     }
 
     func setFrozen(_ frozen: Bool) {
@@ -79,7 +221,7 @@ final class LiveController {
     }
 
     private func take(_ image: GreyImage) {
-        guard isRunning, !isFrozen, !image.isEmpty else { return }
+        guard isRunning, source == .camera, !isFrozen, !image.isEmpty else { return }
         last = image
         if pictureWidth != image.width { pictureWidth = image.width }
         if pictureHeight != image.height { pictureHeight = image.height }
