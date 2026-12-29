@@ -181,6 +181,42 @@ struct IconDesignKey: View {
     }
 }
 
+/// Two keys of which one is lit: the firmware of the badge.
+struct FirmwareKeys: View {
+    let firmware: Firmware
+    let choose: (Firmware) -> Void
+    @Environment(\.ledTint) private var tint
+
+    var body: some View {
+        HStack(spacing: Panel.keySpacing) {
+            key("ORIGINAL", name: "Original Firmware", value: .original)
+            key("CUSTOM", name: "Custom Firmware", value: .lean)
+        }
+        .frame(height: 44)
+    }
+
+    private func key(_ title: String, name: String, value: Firmware) -> some View {
+        let isOn: Bool = firmware == value
+        return Button {
+            choose(value)
+        } label: {
+            HStack(spacing: 8) {
+                PanelLamp(isOn: isOn)
+                Text(title)
+                    .font(Panel.text(11))
+                    .foregroundStyle(isOn ? Panel.lit(tint) : Panel.label)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(PanelKeyStyle(isLit: isOn))
+        .accessibilityLabel(Text(name))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            Text(name)
+        }
+    }
+}
+
 /// Two keys of which one is lit: how fast to send.
 struct SendingKeys: View {
     let careful: Bool

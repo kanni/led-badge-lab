@@ -112,6 +112,12 @@ struct LampKeys: View {
             LampKey(title: "OUTPUT", detail: Instrument.outputName(design), isOn: design.g.mode != 0, isStepped: true) {
                 model.edit(named: "Change LED Output") { Instrument.stepOutput(in: &$0) }
             }
+            // Levels of brightness in place of on and off. Only the lean firmware shows them.
+            if model.firmware == .lean {
+                LampKey(title: "SHADES", detail: design.wantsShades ? "16" : "OFF", isOn: design.wantsShades) {
+                    model.setShades(!design.wantsShades)
+                }
+            }
         }
     }
 }

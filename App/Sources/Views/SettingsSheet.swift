@@ -102,12 +102,24 @@ struct SettingsSheet: View {
                 }
                 .disabled(!canSwitch)
             }
+            SettingsGroup(title: "BADGE", name: "Badge", note: firmwareNote) {
+                FirmwareKeys(firmware: model.firmware) { value in
+                    model.setFirmware(value)
+                }
+            }
             SettingsGroup(title: "SENDING", name: "Sending", note: Text("Careful is slower. Use it if the badge shows garbled frames.")) {
                 SendingKeys(careful: model.careful) { value in
                     model.setCareful(value)
                 }
             }
         }
+    }
+
+    private var firmwareNote: Text {
+        if model.firmware == .lean {
+            return Text("Custom is the lean firmware: animations of up to 1395 frames, 16 shades for each LED, and Live, which shows the camera on the badge. The app sets this itself when it connects to a badge.")
+        }
+        return Text("Original is the firmware the badge came with: animations of up to 40 frames, on and off. The app sets this itself when it connects to a badge.")
     }
 
     private var colourNote: Text {

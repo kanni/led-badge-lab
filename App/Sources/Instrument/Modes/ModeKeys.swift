@@ -121,16 +121,28 @@ struct SolidLampKeys: View {
     /// Which pattern, and how much of it, is chosen under MORE, Adjust and Edit in Detail.
     private func backdropKey(_ backdrop: String) -> some View {
         let isOn: Bool = !backdrop.isEmpty
+        // With the lean firmware the key has a third state: the pattern in dim shades, behind a bright shape.
+        let hasShades: Bool = model.firmware == .lean
+        let isSoft: Bool = isOn && hasShades && model.design.wantsShades
         var detail = "OFF"
-        if backdrop == "mine" {
+        if isSoft {
+            detail = "SHADES"
+        } else if backdrop == "mine" {
             detail = "MINE"
         } else if isOn {
             detail = backdrop.uppercased()
         }
-        return LampKey(title: "BACKDROP", detail: detail, isOn: isOn) {
+        return LampKey(title: "BACKDROP", detail: detail, isOn: isOn, isStepped: hasShades) {
+            if isOn && hasShades && !isSoft {
+                model.setShades(true)
+                return
+            }
             let next: String = isOn ? "" : lastBackdrop
             if isOn { lastBackdrop = backdrop }
-            model.edit(named: "Change Background") { $0.o.bg = next }
+            model.edit(named: "Change Background") {
+                $0.o.bg = next
+                $0.o.soft = nil
+            }
         }
     }
 }

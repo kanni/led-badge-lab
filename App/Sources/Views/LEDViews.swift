@@ -43,6 +43,8 @@ extension EnvironmentValues {
 /// Custom, because no system control shows a dot matrix.
 struct LEDMatrix: View {
     let frame: Frame?
+    /// Levels of brightness for every LED. When set, they are drawn in place of `frame`.
+    var shades: Shades?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.ledTint) private var tint
 
@@ -89,6 +91,38 @@ struct LEDMatrix: View {
         return (frame[x] >> UInt16(y)) & 1 != 0
     }
 
+    /// Levels of brightness: every level is drawn as bright as it looks on the badge.
+    private func drawShades(_ shades: Shades, in context: inout GraphicsContext, cell: CGFloat,
+                            body: Path, bright: Path, core: Path) {
+        var off = Path()
+        var lit = [Path](repeating: Path(), count: 16)
+        var cores = [Path](repeating: Path(), count: 16)
+        var glow = [Path](repeating: Path(), count: 16)
+        for x in 0..<Badge.width {
+            for y in 0..<Badge.height {
+                let center = CGPoint(x: (CGFloat(x) + 0.5) * cell, y: (CGFloat(y) + 0.5) * cell)
+                let place = CGAffineTransform(translationX: center.x, y: center.y)
+                let level = Int(min(shades[x * Badge.height + y], Shade.full))
+                if level == 0 {
+                    off.addPath(body, transform: place)
+                } else {
+                    lit[level].addPath(bright, transform: place)
+                    cores[level].addPath(core, transform: place)
+                    glow[level].addEllipse(in: CGRect(x: center.x - cell * 0.8, y: center.y - cell * 0.8, width: cell * 1.6, height: cell * 1.6))
+                }
+            }
+        }
+        let lift: Double = contrast == .increased ? 0.14 : 0
+        context.fill(off, with: .color(tint.color(0.2 + lift, white: 0.25)))
+        for level in 1...15 where !lit[level].isEmpty {
+            let light: Double = Shade.screen[level]
+            context.fill(glow[level], with: .color(tint.color().opacity(0.3 * light)))
+            // The darkest levels stay a little above an LED that is off, as they do on the badge.
+            context.fill(lit[level], with: .color(tint.color(0.24 + 0.76 * light)))
+            context.fill(cores[level], with: .color(tint.color(white: 0.75).opacity(light)))
+        }
+    }
+
     private func draw(in context: inout GraphicsContext, cell: CGFloat) {
         // One chip around the origin, leaning to the right like the ones on the badge.
         let lean = CGAffineTransform(rotationAngle: .pi / 6)
@@ -99,6 +133,10 @@ struct LEDMatrix: View {
         let body = chip(0.4, 0.74)
         let bright = chip(0.52, 0.8)
         let core = chip(0.26, 0.42)
+        if let shades = shades, shades.count >= Shade.count {
+            drawShades(shades, in: &context, cell: cell, body: body, bright: bright, core: core)
+            return
+        }
 
         var far = Path(), near = Path(), lit = Path(), cores = Path(), halo = Path(), glow = Path()
         for x in 0..<Badge.width {
@@ -207,7 +245,7 @@ struct LEDPreview: View {
         // Read here so that this view is redrawn when new frames arrive while the preview is paused.
         let count = model.frames.count
         TimelineView(.animation(minimumInterval: model.frameInterval, paused: !model.isAnimating || !isActive || count == 0)) { timeline in
-            LEDMatrix(frame: model.frame(at: timeline.date))
+            LEDMatrix(frame: model.frame(at: timeline.date), shades: model.shades(at: timeline.date))
         }
         .contentShape(Rectangle())
         .gesture(turnGesture, including: model.design.isSolid ? .all : .subviews)

@@ -3,7 +3,13 @@ import SwiftUI
 extension PanelState {
     /// What the display shows large while a knob turns: its name and value.
     func readout(for model: LabModel) -> Readout? {
-        guard let knob = shownKnob, PanelKnobs.knobs(for: model.design).contains(knob) else { return nil }
+        guard let knob = shownKnob else { return nil }
+        if model.isLive {
+            guard LiveKnobs.all.contains(knob) else { return nil }
+            let reading: KnobReading = LiveKnobs.reading(knob, look: model.live.look)
+            return Readout(title: reading.title, value: reading.text)
+        }
+        guard PanelKnobs.knobs(for: model.design).contains(knob) else { return nil }
         let reading: KnobReading = PanelKnobs.reading(knob, model: model, state: self)
         return Readout(title: reading.title, value: reading.text)
     }
@@ -36,7 +42,7 @@ extension PanelState {
     /// True while the keyboard is up for the text line. Then only the badge, the display and the key row stay,
     /// so that they fit above the keyboard.
     func typing(in model: LabModel) -> Bool {
-        isTyping && model.design.isText
+        isTyping && model.design.isText && !model.isLive
     }
 }
 
@@ -78,9 +84,19 @@ struct InstrumentBadge: View {
 
     var body: some View {
         // The badge keeps its own height for the width it gets; the display below takes what is left.
-        LEDPreview(model: model, isActive: scenePhase == .active)
+        badge
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(2)
+    }
+
+    /// The design at the badge's own speed, or on the Live screen what goes to the badge right now.
+    @ViewBuilder
+    private var badge: some View {
+        if model.isLive {
+            LiveBadge(model: model)
+        } else {
+            LEDPreview(model: model, isActive: scenePhase == .active)
+        }
     }
 }
 
@@ -104,13 +120,17 @@ struct InstrumentGlass: View {
     @ViewBuilder
     private var display: some View {
         let readout: Readout? = state.readout(for: model)
-        switch model.design.kind {
-        case .pattern:
-            InstrumentDisplay(model: model, readout: readout)
-        case .solid:
-            TurnDisplay(model: model, readout: readout)
-        case .text:
-            TextDisplay(model: model, readout: readout, state: state)
+        if model.isLive {
+            LiveDisplay(model: model, readout: readout)
+        } else {
+            switch model.design.kind {
+            case .pattern:
+                InstrumentDisplay(model: model, readout: readout)
+            case .solid:
+                TurnDisplay(model: model, readout: readout)
+            case .text:
+                TextDisplay(model: model, readout: readout, state: state)
+            }
         }
     }
 }
@@ -122,8 +142,16 @@ struct InstrumentControls: View {
     let metrics: PanelMetrics
 
     var body: some View {
+        if model.isLive {
+            LiveControls(model: model, state: state, metrics: metrics)
+        } else {
+            designControls
+        }
+    }
+
+    private var designControls: some View {
         let kind: DesignKind = model.design.kind
-        VStack(spacing: metrics.spacing) {
+        return VStack(spacing: metrics.spacing) {
             keyRow(kind)
                 .frame(height: metrics.waveHeight)
             if !state.typing(in: model) {
@@ -225,7 +253,7 @@ struct InstrumentControlsPane: View {
     @ViewBuilder
     private func content(size: CGSize) -> some View {
         let typing: Bool = state.typing(in: model)
-        if size.height >= InstrumentControlsPane.roomyHeight && !typing {
+        if size.height >= InstrumentControlsPane.roomyHeight && !typing && !model.isLive {
             let tab: BrowserTab = BrowserTab(kind: model.design.kind)
             VStack(spacing: 0) {
                 column(roomyMetrics(width: size.width), bottomHeight: 48)

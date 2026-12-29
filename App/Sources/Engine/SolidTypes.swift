@@ -31,6 +31,8 @@ struct SolidSettings: Codable, Equatable {
     var inv = false
     var mir = false
     var n = ""
+    /// The pattern behind the shape in dim levels of brightness, for a badge with the lean firmware. Left out of files when nil.
+    var soft: Bool?
 
     static let look: [Control] = [
         Control(key: "size", name: "Size", low: 1, high: 8, step: 0.05, start: 2.85),

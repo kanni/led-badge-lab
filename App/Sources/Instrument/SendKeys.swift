@@ -20,6 +20,10 @@ struct StatusLine: View {
         switch send.phase {
         case .working:
             return StatusContent(symbol: nil, text: send.message, isStrong: true, lines: 2)
+        case .live:
+            let rate: Int = send.liveRate
+            let pace: String = rate == 1 ? "1 frame a second" : "\(rate) frames a second"
+            return StatusContent(symbol: "dot.radiowaves.left.and.right", text: "Live on the badge · " + pace, isStrong: true)
         case .done:
             return StatusContent(symbol: "checkmark.circle.fill", text: send.message, isStrong: true, lines: 2)
         case .failed:
@@ -29,6 +33,13 @@ struct StatusLine: View {
         }
         if !model.notice.isEmpty {
             return StatusContent(symbol: "checkmark", text: model.notice, isStrong: true, lines: 2)
+        }
+        if model.isLive {
+            if let problem = model.live.problem {
+                return StatusContent(symbol: "exclamationmark.triangle", text: problem, isStrong: true, lines: 3)
+            }
+            return StatusContent(symbol: nil, text: "Press the badge’s Bluetooth button, then START. The badge shows the part in the frame.",
+                                 lines: 2)
         }
         if let warning = model.info.warning {
             return StatusContent(symbol: "exclamationmark.triangle", text: warning, isStrong: true, lines: 2)
@@ -88,7 +99,7 @@ struct StatusLine: View {
 
     @ViewBuilder
     private var playKey: some View {
-        if !model.design.isStill {
+        if !model.design.isStill && !model.isLive {
             Button {
                 model.setPlaying(!model.isPlaying)
             } label: {
@@ -116,14 +127,40 @@ struct BottomKeys: View {
             kindKey("PATTERN", name: "Pattern", kind: .pattern)
             kindKey("3D", name: "3D", kind: .solid)
             kindKey("TEXT", name: "Text", kind: .text)
+            // Only the lean firmware shows frames as they come.
+            if model.firmware == .lean {
+                liveKey
+            }
             if showsSend {
                 SendKey(model: model)
             }
         }
     }
 
+    private var liveKey: some View {
+        let isCurrent: Bool = model.isLive
+        return Button {
+            model.setLive(true)
+        } label: {
+            Text("LIVE")
+                .font(Panel.text(9.5))
+                .foregroundStyle(isCurrent ? Panel.lit(tint) : Panel.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 2)
+        }
+        .buttonStyle(PanelKeyStyle(isLit: isCurrent))
+        .frame(maxWidth: showsSend ? 56 : CGFloat.infinity)
+        .accessibilityLabel(Text("Live"))
+        .accessibilityHint(Text("Shows the camera on the badge"))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer {
+            Text("Live")
+        }
+    }
+
     private func kindKey(_ title: String, name: String, kind: DesignKind) -> some View {
-        let isCurrent: Bool = model.design.kind == kind
+        let isCurrent: Bool = model.design.kind == kind && !model.isLive
         return Button {
             model.setKind(kind)
         } label: {
@@ -152,19 +189,30 @@ struct SendKey: View {
     var body: some View {
         let send: SendController = model.send
         let isSending: Bool = send.isSending
-        let title: String = isSending ? "CANCEL" : "SEND"
-        let name: String = isSending ? "Cancel Sending" : "Send to Badge"
-        let value: String = isSending ? send.message : ""
-        let hint: String = isSending ? "" : "Press the badge’s top button first so it shows the Bluetooth symbol. Sending replaces the messages on the badge."
-        Button {
-            if send.isSending {
+        // On the Live screen the same key starts and stops the connection that shows the camera.
+        let forLive: Bool = model.isLive
+        let isShowing: Bool = send.isLive
+        var title: String = isSending ? "CANCEL" : "SEND"
+        var name: String = isSending ? "Cancel Sending" : "Send to Badge"
+        var hint: String = isSending ? "" : "Press the badge’s top button first so it shows the Bluetooth symbol. Sending replaces the messages on the badge."
+        if forLive {
+            title = isShowing ? "STOP" : (isSending ? "CANCEL" : "START")
+            name = isShowing ? "Stop Live" : (isSending ? "Cancel Connecting" : "Start Live")
+            hint = isShowing || isSending ? "" : "Press the badge’s Bluetooth button first. The badge shows the camera until you stop."
+        }
+        let value: String = isSending || isShowing ? send.message : ""
+        let lampOn: Bool = isSending || isShowing || (!forLive && send.phase == .done)
+        return Button {
+            if send.isSending || send.isLive {
                 send.cancel()
+            } else if model.isLive {
+                send.startLive()
             } else {
                 model.sendToBadge()
             }
         } label: {
             HStack(spacing: 8) {
-                lamp(isOn: isSending || send.phase == .done)
+                lamp(isOn: lampOn)
                 Text(title)
                     .font(Panel.text(15, weight: .heavy))
                     .foregroundStyle(Panel.sendText)
@@ -172,7 +220,7 @@ struct SendKey: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) {
-                if isSending {
+                if isSending && !forLive {
                     progressBar(send.progress ?? 0)
                 }
             }

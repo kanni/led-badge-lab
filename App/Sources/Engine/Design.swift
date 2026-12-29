@@ -18,6 +18,24 @@ struct Design: Encodable, Equatable {
 
     var isText: Bool { kind == .text }
 
+    /// Whether the design asks for levels of brightness: a pattern, or the pattern behind a 3D shape.
+    var wantsShades: Bool {
+        get { isSolid ? o.soft == true : !isText && g.soft == true }
+        set {
+            switch kind {
+            case .pattern: g.soft = newValue ? true : nil
+            case .solid: o.soft = newValue ? true : nil
+            case .text: break
+            }
+        }
+    }
+
+    /// Whether the badge in use shows this design in levels of brightness. Only the lean firmware has them.
+    var isShaded: Bool {
+        guard Badge.firmware == .lean, wantsShades else { return false }
+        return !isSolid || !o.bg.isEmpty
+    }
+
     // The values that every kind has.
     var name: String {
         get {
@@ -38,9 +56,10 @@ struct Design: Encodable, Equatable {
     /// For text it follows from what is written and how it moves, so it can not be set.
     var frameCount: Int {
         get {
+            // A design may hold more frames than the badge in use takes. Then the loop is sampled less often.
             switch kind {
-            case .pattern: return g.N
-            case .solid: return o.N
+            case .pattern: return min(g.N, Badge.frameLimit(shaded: isShaded))
+            case .solid: return min(o.N, Badge.frameLimit(shaded: isShaded))
             case .text: return max(TextPlan.of(x).frames.count, 1)
             }
         }
@@ -236,20 +255,71 @@ struct FrameRenderer {
         return f
     }
 
+    /// The levels of brightness at one moment. Only for a design that `isShaded`.
+    func shades(at t: Double) -> Shades {
+        guard design.isSolid else {
+            return signal.map { PatternRender.shades($0, settings, at: t) } ?? Shade.dark
+        }
+        let o = design.o
+        let (on, mask) = SolidRender.raster(o, t)
+        var cover = Frame(repeating: 0, count: Badge.width)
+        for x in 0..<Badge.width { cover[x] = on[x] | mask[x] }
+        let clear = SolidRender.halo(cover)
+        var out = signal.map { PatternRender.shades($0, settings, at: t) } ?? Shade.dark
+        for x in 0..<Badge.width {
+            for y in 0..<Badge.height {
+                let i = x * Badge.height + y
+                if (on[x] >> UInt16(y)) & 1 != 0 {
+                    out[i] = Shade.full
+                } else if (clear[x] >> UInt16(y)) & 1 != 0 {
+                    out[i] = 0
+                } else {
+                    // The pattern stays in the lower half, so that the shape is the brightest thing there is.
+                    out[i] = (out[i] + 1) / 2
+                }
+            }
+        }
+        if o.mir {
+            for x in (Badge.width / 2)..<Badge.width {
+                for y in 0..<Badge.height {
+                    out[x * Badge.height + y] = out[(Badge.width - 1 - x) * Badge.height + y]
+                }
+            }
+        }
+        if o.inv {
+            for i in out.indices { out[i] = Shade.full - out[i] }
+        }
+        return out
+    }
+
     /// All frames of the design. Returns nil if `isCancelled` says so part way.
     func frames(isCancelled: () -> Bool = { false }) -> [Frame]? {
-        if design.isText { return TextPlan.of(design.x).frames }
-        if design.isStill {
-            return [frame(at: design.moment)]
-        }
-        let count = design.frameCount
-        var result: [Frame] = []
-        result.reserveCapacity(count)
+        film(isCancelled: isCancelled)?.frames
+    }
+
+    /// All frames of the design, and their levels of brightness if it has them. `count` asks for fewer
+    /// frames, spread evenly over the loop, for a first look at a long animation.
+    /// Returns nil if `isCancelled` says so part way.
+    func film(count wanted: Int? = nil, isCancelled: () -> Bool = { false }) -> (frames: [Frame], shades: [Shades]?)? {
+        if design.isText { return (TextPlan.of(design.x).frames, nil) }
+        let shaded = design.isShaded
+        let count = design.isStill ? 1 : min(wanted ?? design.frameCount, design.frameCount)
+        var frames: [Frame] = []
+        var shades: [Shades] = []
+        frames.reserveCapacity(count)
+        if shaded { shades.reserveCapacity(count) }
         for n in 0..<count {
             if isCancelled() { return nil }
-            result.append(frame(at: Double(n) / Double(count)))
+            let t = design.isStill ? design.moment : Double(n) / Double(count)
+            if shaded {
+                let one = self.shades(at: t)
+                shades.append(one)
+                frames.append(Shade.frame(one))
+            } else {
+                frames.append(frame(at: t))
+            }
         }
-        return result
+        return (frames, shaded ? shades : nil)
     }
 }
 

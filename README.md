@@ -61,6 +61,16 @@ Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six 
   <img src="docs/screens/presetsText.png" width="24%" alt="The text styles">
 </p>
 
+### Custom firmware
+
+A badge with the [lean firmware](https://github.com/kanni/led-badge-firmware) can do more, and the app uses it. Nothing changes for a badge with the firmware it came with.
+
+- **Long animations:** up to 1395 frames in place of 40. Texts that type, roll or go word by word play to their end, and **Frames** under **MORE > Edit in Detail… > Time** goes all the way up.
+- **Shades:** the **SHADES** key gives every LED of a pattern one of 16 levels of brightness, with soft edges in place of on and off. For a 3D shape, **BACKDROP** has a third state that dims the pattern behind it. An animation with shades holds up to 465 frames.
+- **Live:** the **LIVE** key next to **TEXT** turns the badge into a small display for the camera. A frame on the picture marks the part the badge shows: drag to move it, pinch to zoom. Knobs set brightness, contrast and the number of shades (16, 4 or 2), keys choose the camera and freeze the picture. **START** connects, and the badge follows the camera until **STOP**.
+
+The app asks the badge which firmware it runs each time it connects, and follows the answer. **Settings > Badge** shows the choice and lets you change it by hand.
+
 ### And also
 
 - A live preview that looks like the badge, with yellow, red, green, blue, purple or white LEDs. The color is for the preview only: the LEDs on the badge keep their own.

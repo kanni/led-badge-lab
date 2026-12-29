@@ -89,6 +89,7 @@ enum DesignCleaner {
         g.curve = curve(i["curve"])
         let pulse = num(i["pulse"], PatternSettings.pulseDepth.low, PatternSettings.pulseDepth.high, 0)
         g.pulse = pulse != 0 ? pulse : nil
+        g.soft = isTrue(i["soft"]) ? true : nil
         return g
     }
 
@@ -179,6 +180,7 @@ enum DesignCleaner {
             o.bg = bg
         }
         o.n = word(e["n"])
+        o.soft = isTrue(e["soft"]) ? true : nil
         return o
     }
 

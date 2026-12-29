@@ -8,6 +8,8 @@ struct BrowserClip {
     /// Seconds for one loop at the badge's own speed.
     let seconds: Double
 
+    static let mostFrames = 80
+
     /// The frame at a time in seconds. The still picture when the tile does not move.
     func frame(at time: Double, moves: Bool) -> Frame {
         let count: Int = frames.count
@@ -21,11 +23,13 @@ struct BrowserClip {
     /// Call away from the main thread.
     static func make(_ design: Design) -> BrowserClip {
         let still: Frame = Thumbnails.picture(of: design)
-        var frames: [Frame] = Frames.of(design)
+        // A tile is small: a long animation is shown with fewer frames, spread over the same loop.
+        var frames: [Frame] = FrameRenderer(design).film(count: BrowserClip.mostFrames)?.frames ?? []
         if frames.isEmpty { frames = [still] }
         let speed: Int = min(max(design.speed, 1), 8)
         let perSecond: Double = Badge.framesPerSecond[speed - 1]
-        let seconds: Double = max(Double(frames.count) / perSecond, 0.05)
+        let played: Int = design.isText ? frames.count : max(design.isStill ? 1 : design.frameCount, 1)
+        let seconds: Double = max(Double(played) / perSecond, 0.05)
         return BrowserClip(still: still, frames: frames, seconds: seconds)
     }
 }

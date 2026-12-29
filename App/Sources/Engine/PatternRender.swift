@@ -132,6 +132,37 @@ enum PatternRender {
         return on != g.inv
     }
 
+    /// The brightness a signal value gives an LED, 0 to 15: the same four outputs as `lit`, with soft edges.
+    static func shade(_ v: Double, _ g: PatternSettings) -> UInt8 {
+        var s: Double
+        switch g.mode {
+        case 0:
+            s = 0.5 + (v - g.level) / 0.8
+        case 1:
+            s = 1.5 - abs(v - g.level) / g.w
+        case 2:
+            let bands = (v - g.level) * g.k + 1e-9
+            var away = abs(bands - bands.rounded(.down) - g.w / 2)
+            away = min(away, 1 - away)
+            s = 1.5 - 2 * away / g.w
+        default:
+            s = (v - g.level + 1) / 2
+        }
+        s = min(max(s, 0), 1)
+        if g.inv { s = 1 - s }
+        return UInt8(min(max(Shade.level(forGrey: s).rounded(), 0), 15))
+    }
+
+    static func shades(_ signal: PatternSignal, _ g: PatternSettings, at t: Double) -> Shades {
+        var out = Shade.dark
+        for x in 0..<Badge.width {
+            for y in 0..<Badge.height {
+                out[x * Badge.height + y] = shade(signal.value(Double(x), Double(y), t), g)
+            }
+        }
+        return out
+    }
+
     static func frame(_ signal: PatternSignal, _ g: PatternSettings, at t: Double) -> Frame {
         var frame = Frame(repeating: 0, count: Badge.width)
         for x in 0..<Badge.width {

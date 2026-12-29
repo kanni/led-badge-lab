@@ -2,7 +2,10 @@ import Combine
 import CoreBluetooth
 import Foundation
 
-/// Finds the badge, connects, and writes one finished data stream to it.
+/// Finds the badge, connects, and does one job with it: an upload the way the original firmware takes it,
+/// an upload the way the lean firmware takes it, or frames sent live to the lean firmware.
+/// Which firmware the badge runs is asked after connecting, so a badge with the original one is
+/// used exactly as before.
 ///
 /// Everything here runs on the main thread: the central manager is created with the main
 /// queue, the timers use the main queue, and the web bridge calls in from the main thread.
@@ -29,11 +32,33 @@ final class BadgeSender: NSObject, ObservableObject {
 
     static let serviceID = CBUUID(string: "FEE0")
     static let characteristicID = CBUUID(string: "FEE1")
+    /// The lean firmware: commands go to F057, answers come from F056.
+    static let leanServiceID = CBUUID(string: "F055")
+    static let leanAnswerID = CBUUID(string: "F056")
+    static let leanCommandID = CBUUID(string: "F057")
+    /// How long the badge gets to say what it can do. The lean firmware answers at once.
+    static let askTimeout: TimeInterval = 1
+    /// The badge checks and stores a whole animation before it answers the commit.
+    static let commitTimeout: TimeInterval = 10
+    /// A stalled run of writes is pushed on after this long.
+    static let stallDelay: TimeInterval = 0.4
 
     // MARK: Types
 
+    enum Job {
+        /// `legacy` is the data for the original firmware, `container` the animation for the lean firmware.
+        /// The container is used if the badge takes it, the legacy data otherwise. One of them may be missing.
+        case upload(legacy: [UInt8]?, container: [UInt8]?)
+        /// Stay connected and show the frames that `showLive` hands over.
+        case live
+    }
+
     enum Event {
         case status(String)
+        /// Sent once for each connection, before any data: what the badge can do. Nil for the original firmware.
+        case abilities(BadgeAbilities?)
+        /// Live mode is on. Frames are shown from now on.
+        case live
         case done(String)
         case failed(code: String, message: String)
     }
@@ -53,7 +78,15 @@ final class BadgeSender: NSObject, ObservableObject {
     }
 
     private enum Phase {
-        case idle, waitingForBluetooth, scanning, choosing, connecting, discovering, writing, finishing
+        case idle, waitingForBluetooth, scanning, choosing, connecting, discovering
+        /// Waiting for the badge to say what it can do.
+        case asking
+        /// The upload for the original firmware.
+        case writing
+        /// The upload for the lean firmware: begin, data, commit.
+        case beginning, uploading, committing
+        case enteringLive, live, leavingLive
+        case finishing
     }
 
     // MARK: State
@@ -69,6 +102,25 @@ final class BadgeSender: NSObject, ObservableObject {
     private var peripheral: CBPeripheral?
     private var characteristic: CBCharacteristic?
     private var writeType = CBCharacteristicWriteType.withResponse
+
+    private var job = Job.live
+    private var leanCommand: CBCharacteristic?
+    private var leanAnswer: CBCharacteristic?
+    private var pendingServices = 0
+    private var abilities: BadgeAbilities?
+    /// The data writes of the upload for the lean firmware, and how many bytes of the container each one carries.
+    private var leanWrites: [Data] = []
+    private var leanStep = 1
+    private var nextLeanWrite = 0
+    private var resyncs = 0
+    private var resyncOffset = -1
+    private var resyncTime = Date.distantPast
+    /// The newest live frame that has not gone out yet, and the writes of the one that is going out.
+    private var waitingFrame: Shades?
+    private var liveWrites: [Data] = []
+    private var hasWrittenWithoutResponse = false
+    /// Counts the live frames that went out completely.
+    private(set) var liveFrameCount = 0
 
     private var packets: [Data] = []
     private var nextPacket = 0
@@ -94,22 +146,43 @@ final class BadgeSender: NSObject, ObservableObject {
     /// True once a badge is in use. Before that, there is nothing worth finishing in the background.
     var isUsingBadge: Bool {
         switch phase {
-        case .connecting, .discovering, .writing, .finishing: return true
         case .idle, .waitingForBluetooth, .scanning, .choosing: return false
+        default: return true
         }
     }
+
+    /// True while frames can be shown live.
+    var isLive: Bool { phase == .live }
 
     // MARK: Called by the app
 
     /// Returns false, and changes nothing, if a send is already running.
-    func start(_ bytes: [UInt8], careful: Bool) -> Bool {
+    func start(_ job: Job, careful: Bool = false) -> Bool {
         guard phase == .idle else { return false }
         phase = .waitingForBluetooth
-        if let problem = BadgePacket.problem(with: bytes) {
-            fail("invalid", problem)
-            return true
+        self.job = job
+        packets = []
+        if case .upload(let legacy, let container) = job {
+            // The size of the container is checked against the room the badge reports, after connecting.
+            var problem: String? = legacy == nil && container == nil ? "The badge data is not valid, so nothing was sent." : nil
+            if let legacy = legacy { problem = problem ?? BadgePacket.problem(with: legacy) }
+            if let container = container { problem = problem ?? LeanBadge.problem(with: container, room: .max) }
+            if let problem = problem {
+                fail("invalid", problem)
+                return true
+            }
+            if let legacy = legacy { packets = BadgePacket.packets(from: legacy) }
         }
-        packets = BadgePacket.packets(from: bytes)
+        abilities = nil
+        leanWrites = []
+        nextLeanWrite = 0
+        resyncs = 0
+        resyncOffset = -1
+        waitingFrame = nil
+        liveWrites = []
+        liveFrameCount = 0
+        hasWrittenWithoutResponse = false
+        pendingServices = 0
         nextPacket = 0
         packetGap = careful ? Self.carefulGap : 0
         retries = 0
@@ -142,6 +215,16 @@ final class BadgeSender: NSObject, ObservableObject {
             succeed("All packets sent.")
             return
         }
+        if phase == .live || phase == .enteringLive {
+            leaveLive()
+            return
+        }
+        if phase == .leavingLive { return }
+        if phase == .beginning || phase == .uploading || phase == .committing {
+            // The badge drops an upload that is not committed, and goes on playing what it had.
+            fail("cancelled", "Stopped. The badge keeps what it was playing.")
+            return
+        }
         let started = phase == .writing && (nextPacket > 0 || awaitingConfirmation)
         fail("cancelled", started
             ? "Stopped partway, so the badge may not show the pattern. Send it again when you are ready."
@@ -152,6 +235,10 @@ final class BadgeSender: NSObject, ObservableObject {
         guard phase != .idle else { return }
         if phase == .finishing {
             succeed("All packets sent.")
+            return
+        }
+        if phase == .live || phase == .enteringLive || phase == .leavingLive {
+            succeed("Live ended because the app was in the background.")
             return
         }
         fail("background", "Sending stopped because the app was in the background. Keep it open and try again.")
@@ -270,6 +357,268 @@ final class BadgeSender: NSObject, ObservableObject {
         fail("notabadge", "This device does not accept badge patterns. Nothing was sent.")
     }
 
+    // MARK: What the badge can do
+
+    /// Asks a badge that has the service of the lean firmware what it can do. Any other badge is not asked.
+    private func ask() {
+        guard let peripheral = peripheral, let answers = leanAnswer, leanCommand != nil else {
+            answered(nil)
+            return
+        }
+        phase = .asking
+        setStageTimer(Self.discoveryTimeout) { sender in
+            sender.answered(nil)
+        }
+        peripheral.setNotifyValue(true, for: answers)
+        // The answer to the question follows in `answer`. Without one the badge counts as original.
+        setStepTimer(Self.askTimeout + 1) { sender in
+            sender.answered(nil)
+        }
+    }
+
+    /// Everything the lean firmware says arrives here.
+    private func answer(_ bytes: [UInt8]) {
+        guard let first = bytes.first else { return }
+        switch phase {
+        case .asking:
+            // A single FF is a firmware with the service but without this upload.
+            if first == LeanBadge.Command.abilities || bytes == [0xFF] {
+                answered(BadgeAbilities(answer: bytes))
+            }
+        case .beginning:
+            guard first == LeanBadge.Command.begin, bytes.count >= 2 else { return }
+            if bytes[1] == 0 {
+                startData()
+            } else {
+                fail("refused", LeanBadge.status(bytes[1]))
+            }
+        case .uploading, .committing:
+            if first == LeanBadge.Command.data, bytes.count >= 2 {
+                dataRefused(bytes)
+            } else if first == LeanBadge.Command.commit, bytes.count >= 2, phase == .committing {
+                if bytes[1] == 0 {
+                    finish()
+                } else {
+                    fail("refused", LeanBadge.status(bytes[1]))
+                }
+            }
+        default:
+            break // Live mode answers 00 to its commands. A refused frame is simply not shown.
+        }
+    }
+
+    private func answered(_ found: BadgeAbilities?) {
+        guard phase == .asking || phase == .discovering else { return }
+        stepTimer?.cancel()
+        stepTimer = nil
+        abilities = found
+        onEvent?(.abilities(found))
+        guard phase != .idle else { return } // The listener may have stopped the job.
+        switch job {
+        case .live:
+            guard found != nil, let peripheral = peripheral, let command = leanCommand else {
+                fail("original", "Live needs the custom firmware, and this badge has the original one.")
+                return
+            }
+            phase = .enteringLive
+            onEvent?(.status("Starting Live."))
+            setStageTimer(Self.writeTimeout) { sender in
+                sender.fail("timeout", "The badge stopped answering. Put it back in Bluetooth mode and try again.")
+            }
+            peripheral.writeValue(Data(LeanBadge.enterLive), for: command, type: .withResponse)
+        case .upload(_, let container):
+            if let found = found, let container = container {
+                if container.count > found.room {
+                    fail("invalid", LeanBadge.status(2))
+                } else {
+                    startUpload(container, largestWrite: found.largestWrite)
+                }
+            } else if !packets.isEmpty, characteristic != nil {
+                phase = .writing
+                onEvent?(.status("Sending 0%"))
+                writeNext()
+            } else if packets.isEmpty {
+                fail("original", "This badge has the original firmware, which takes shorter animations without shades. The app now makes them for it. Send again.")
+            } else {
+                failNotABadge()
+            }
+        }
+    }
+
+    /// A command written with response was confirmed, or refused.
+    private func commandWritten(_ error: Error?) {
+        if let error = error {
+            if phase == .asking {
+                answered(nil)
+            } else if (error as NSError).domain != CBATTErrorDomain {
+                connectionLost()
+            } else if phase == .leavingLive {
+                succeed("Live ended.")
+            } else if phase == .beginning || phase == .committing || phase == .enteringLive {
+                fail("refused", "The badge refused the command. Put it back in Bluetooth mode and try again.")
+            }
+            return
+        }
+        if phase == .enteringLive {
+            phase = .live
+            stageTimer?.cancel()
+            stageTimer = nil
+            lastBadge = peripheral?.identifier.uuidString
+            onEvent?(.live)
+            pumpLive()
+        } else if phase == .leavingLive {
+            succeed("Live ended.")
+        }
+    }
+
+    // MARK: The upload for the lean firmware
+
+    private func startUpload(_ container: [UInt8], largestWrite: Int) {
+        guard let peripheral = peripheral, let command = leanCommand else { return }
+        let room: Int = min(largestWrite, peripheral.maximumWriteValueLength(for: .withoutResponse))
+        leanStep = max(room - 5, 1)
+        leanWrites = LeanBadge.dataWrites(container, largestWrite: room).map { Data($0) }
+        nextLeanWrite = 0
+        lastPercent = -1
+        phase = .beginning
+        onEvent?(.status("Sending 0%"))
+        setStageTimer(Self.writeTimeout) { sender in
+            sender.fail("timeout", "The badge stopped answering. Put it back in Bluetooth mode and try again.")
+        }
+        peripheral.writeValue(Data(LeanBadge.begin(container)), for: command, type: .withResponse)
+    }
+
+    private func startData() {
+        phase = .uploading
+        pumpUpload()
+    }
+
+    /// Hands data to iOS for as long as it has room. It goes on in `peripheralIsReady`.
+    private func pumpUpload(force: Bool = false) {
+        guard phase == .uploading, let peripheral = peripheral, let command = leanCommand else { return }
+        let fast: Bool = command.properties.contains(.writeWithoutResponse)
+        var forced: Bool = force
+        while nextLeanWrite < leanWrites.count {
+            // iOS can report "no room" before the very first write, so that one is always tried.
+            guard !fast || peripheral.canSendWriteWithoutResponse || !hasWrittenWithoutResponse || forced else { break }
+            forced = false
+            hasWrittenWithoutResponse = true
+            peripheral.writeValue(leanWrites[nextLeanWrite], for: command, type: fast ? .withoutResponse : .withResponse)
+            nextLeanWrite += 1
+            let percent = nextLeanWrite * 100 / leanWrites.count
+            if percent != lastPercent {
+                lastPercent = percent
+                onEvent?(.status("Sending \(percent)%"))
+            }
+            setStageTimer(Self.writeTimeout) { sender in
+                sender.fail("timeout", "The badge stopped answering. Put it back in Bluetooth mode and try again.")
+            }
+        }
+        if nextLeanWrite == leanWrites.count {
+            commit()
+        } else {
+            // If iOS never says that it is ready again, one write is pushed through. Should it get lost,
+            // the badge names the place to go on from.
+            setStepTimer(Self.stallDelay) { sender in
+                sender.pumpUpload(force: true)
+            }
+        }
+    }
+
+    /// The badge only answers data that it can not use: 12, the reason, and the offset it expects next.
+    private func dataRefused(_ bytes: [UInt8]) {
+        guard bytes[1] == 3, bytes.count >= 6, resyncs < 20 else {
+            fail("refused", LeanBadge.status(bytes[1]))
+            return
+        }
+        let offset: Int = Int(bytes[2]) | Int(bytes[3]) << 8 | Int(bytes[4]) << 16 | Int(bytes[5]) << 24
+        let index: Int = offset / leanStep
+        guard offset % leanStep == 0, index < leanWrites.count else {
+            fail("refused", LeanBadge.status(3))
+            return
+        }
+        // Writes that were already on their way make the badge say the same again. Going back once is enough.
+        if index == nextLeanWrite { return }
+        if offset == resyncOffset && Date().timeIntervalSince(resyncTime) < 1 { return }
+        resyncOffset = offset
+        resyncTime = Date()
+        resyncs += 1
+        nextLeanWrite = index
+        phase = .uploading
+        pumpUpload(force: true)
+    }
+
+    private func commit() {
+        guard let peripheral = peripheral, let command = leanCommand else { return }
+        phase = .committing
+        stepTimer?.cancel()
+        stepTimer = nil
+        setStageTimer(Self.commitTimeout) { sender in
+            sender.fail("timeout", "The badge did not confirm the animation. Check what it shows, and send again if it is the old one.")
+        }
+        peripheral.writeValue(Data([LeanBadge.Command.commit]), for: command, type: .withResponse)
+    }
+
+    private func finish() {
+        phase = .finishing
+        lastBadge = peripheral?.identifier.uuidString
+        stageTimer?.cancel()
+        setStepTimer(Self.finishDelay) { sender in
+            sender.succeed("All packets sent.")
+        }
+    }
+
+    // MARK: Live
+
+    /// Shows a frame on the badge as soon as the frames before it are out. Only the newest frame waits:
+    /// one that comes while another still waits takes its place.
+    func showLive(_ shades: Shades) {
+        guard phase == .live, shades.count >= Shade.count else { return }
+        waitingFrame = shades
+        pumpLive()
+    }
+
+    private func pumpLive(force: Bool = false) {
+        guard phase == .live, let peripheral = peripheral, let command = leanCommand else { return }
+        var forced: Bool = force
+        while true {
+            if liveWrites.isEmpty {
+                guard let next = waitingFrame else { break }
+                waitingFrame = nil
+                let room: Int = min(abilities?.largestWrite ?? 20, peripheral.maximumWriteValueLength(for: .withoutResponse))
+                liveWrites = LeanBadge.liveWrites(next, largestWrite: room).map { Data($0) }
+            }
+            guard peripheral.canSendWriteWithoutResponse || !hasWrittenWithoutResponse || forced else { break }
+            forced = false
+            hasWrittenWithoutResponse = true
+            peripheral.writeValue(liveWrites.removeFirst(), for: command, type: .withoutResponse)
+            if liveWrites.isEmpty { liveFrameCount += 1 }
+        }
+        if liveWrites.isEmpty && waitingFrame == nil {
+            stepTimer?.cancel()
+            stepTimer = nil
+        } else {
+            setStepTimer(Self.stallDelay) { sender in
+                sender.pumpLive(force: true)
+            }
+        }
+    }
+
+    private func leaveLive() {
+        guard let peripheral = peripheral, let command = leanCommand, phase == .live else {
+            succeed("Live ended.")
+            return
+        }
+        phase = .leavingLive
+        liveWrites = []
+        waitingFrame = nil
+        // The badge plays what it stores again. It does so too when the connection just ends.
+        peripheral.writeValue(Data(LeanBadge.leaveLive), for: command, type: .withResponse)
+        setStepTimer(0.6) { sender in
+            sender.succeed("Live ended.")
+        }
+    }
+
     // MARK: Writing
 
     private func writeNext() {
@@ -333,7 +682,11 @@ final class BadgeSender: NSObject, ObservableObject {
             succeed("All packets sent.")
         case .writing where isLastPacketOnItsWay:
             succeed("All packets sent. The badge hung up before confirming the last one, so check that it shows the pattern.")
-        case .writing, .discovering:
+        case .leavingLive:
+            succeed("Live ended.")
+        case .live, .enteringLive:
+            fail("disconnected", "The connection to the badge was lost, so Live ended. Put the badge back in Bluetooth mode and start again.")
+        case .writing, .discovering, .asking, .beginning, .uploading, .committing:
             fail("disconnected", "The connection to the badge was lost. Put it back in Bluetooth mode and try again.")
         case .connecting, .idle, .waitingForBluetooth, .scanning, .choosing:
             break // A late message from an earlier connection. Connecting has its own timeout.
@@ -366,7 +719,12 @@ final class BadgeSender: NSObject, ObservableObject {
         peripheral?.delegate = nil
         peripheral = nil
         characteristic = nil
+        leanCommand = nil
+        leanAnswer = nil
         packets = []
+        leanWrites = []
+        liveWrites = []
+        waitingFrame = nil
         awaitingConfirmation = false
         awaitingRoom = false
         isChoosing = false
@@ -423,7 +781,7 @@ extension BadgeSender: CBCentralManagerDelegate {
         setStageTimer(Self.discoveryTimeout) { sender in
             sender.fail("timeout", "The badge connected but did not answer. Put it back in Bluetooth mode and try again.")
         }
-        peripheral.discoverServices([Self.serviceID])
+        peripheral.discoverServices([Self.serviceID, Self.leanServiceID])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
@@ -442,35 +800,67 @@ extension BadgeSender: CBCentralManagerDelegate {
 extension BadgeSender: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard phase == .discovering, peripheral.identifier == self.peripheral?.identifier else { return }
-        guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceID }) else {
+        let services: [CBService] = peripheral.services ?? []
+        let legacy: CBService? = services.first { $0.uuid == Self.serviceID }
+        let lean: CBService? = services.first { $0.uuid == Self.leanServiceID }
+        guard legacy != nil || lean != nil else {
             failNotABadge()
             return
         }
-        peripheral.discoverCharacteristics([Self.characteristicID], for: service)
+        pendingServices = (legacy == nil ? 0 : 1) + (lean == nil ? 0 : 1)
+        if let legacy = legacy {
+            peripheral.discoverCharacteristics([Self.characteristicID], for: legacy)
+        }
+        if let lean = lean {
+            peripheral.discoverCharacteristics([Self.leanAnswerID, Self.leanCommandID], for: lean)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard phase == .discovering, characteristic == nil,
+        guard phase == .discovering, pendingServices > 0,
               peripheral.identifier == self.peripheral?.identifier else { return }
-        guard let found = service.characteristics?.first(where: { $0.uuid == Self.characteristicID }) else {
-            failNotABadge()
+        let found: [CBCharacteristic] = service.characteristics ?? []
+        if service.uuid == Self.serviceID {
+            if let legacy = found.first(where: { $0.uuid == Self.characteristicID }) {
+                if legacy.properties.contains(.write) {
+                    writeType = .withResponse
+                    characteristic = legacy
+                } else if legacy.properties.contains(.writeWithoutResponse) {
+                    writeType = .withoutResponse
+                    characteristic = legacy
+                }
+            }
+        } else if service.uuid == Self.leanServiceID {
+            leanAnswer = found.first { $0.uuid == Self.leanAnswerID && $0.properties.contains(.notify) }
+            leanCommand = found.first { $0.uuid == Self.leanCommandID && $0.properties.contains(.write) }
+        }
+        pendingServices -= 1
+        if pendingServices == 0 { ask() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        guard phase == .asking, characteristic.uuid == Self.leanAnswerID,
+              peripheral.identifier == self.peripheral?.identifier else { return }
+        guard error == nil, let command = leanCommand else {
+            answered(nil)
             return
         }
-        if found.properties.contains(.write) {
-            writeType = .withResponse
-        } else if found.properties.contains(.writeWithoutResponse) {
-            writeType = .withoutResponse
-        } else {
-            failNotABadge()
-            return
-        }
-        characteristic = found
-        phase = .writing
-        onEvent?(.status("Sending 0%"))
-        writeNext()
+        // Only now: an answer that comes before notifications are on is lost.
+        peripheral.writeValue(Data([LeanBadge.Command.abilities]), for: command, type: .withResponse)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == Self.leanAnswerID, error == nil, let value = characteristic.value,
+              peripheral.identifier == self.peripheral?.identifier else { return }
+        answer([UInt8](value))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == Self.leanCommandID {
+            guard peripheral.identifier == self.peripheral?.identifier else { return }
+            commandWritten(error)
+            return
+        }
         guard phase == .writing, awaitingConfirmation,
               peripheral.identifier == self.peripheral?.identifier else { return }
         guard let error = error else {
@@ -495,8 +885,16 @@ extension BadgeSender: CBPeripheralDelegate {
     }
 
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
-        guard phase == .writing, awaitingRoom,
-              peripheral.identifier == self.peripheral?.identifier else { return }
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
+        if phase == .uploading {
+            pumpUpload()
+            return
+        }
+        if phase == .live {
+            pumpLive()
+            return
+        }
+        guard phase == .writing, awaitingRoom else { return }
         awaitingRoom = false
         writeNext()
     }

@@ -35,6 +35,8 @@ final class LabModel {
     private(set) var design: Design
     /// The frames of `rendered`, which follows `design` a moment later.
     private(set) var frames: [Frame] = []
+    /// The levels of brightness of `frames`, if the design has them on the badge in use.
+    private(set) var shades: [Shades]?
     private(set) var info = PreviewInfo()
     private(set) var kept: [KeptDesign] = []
 
@@ -43,6 +45,10 @@ final class LabModel {
     private(set) var hasTurned = false
     /// The colour the LEDs are drawn in.
     private(set) var ledTint = LEDTint.yellow
+    /// The firmware of the user's badge: what the app may make and how it sends.
+    private(set) var firmware = Firmware.original
+    /// True while the Live screen shows in place of a design.
+    private(set) var isLive = false
 
     // MARK: Screen state
 
@@ -64,9 +70,16 @@ final class LabModel {
     private var heldPhase = 0.0
 
     let send = SendController()
+    let live = LiveController()
     let thumbnails = Thumbnails()
 
+    /// The design that `wholeFrames` belong to. The preview may be ahead of it with a draft.
     @ObservationIgnored private var rendered: Design
+    @ObservationIgnored private var renderedFirmware = Firmware.original
+    @ObservationIgnored private var wholeFrames: [Frame] = []
+    @ObservationIgnored private var wholeShades: [Shades]?
+    /// What the last connection found the badge to run.
+    @ObservationIgnored private var foundFirmware: Firmware?
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let worker = FrameWorker()
     @ObservationIgnored private var saveTask: DispatchWorkItem?
@@ -105,14 +118,28 @@ final class LabModel {
         hasSent = start.hasSent
         hasTurned = start.hasTurned
         ledTint = start.ledTint
-        if let first = RenderResult.make(start.design) {
-            frames = first.frames
-            info = first.info
+        firmware = start.firmware
+        Badge.firmware = start.firmware
+        live.send = send
+        // A long animation is drawn in the background, like every change after this one.
+        let isLong: Bool = !start.design.isText && !start.design.isStill && start.design.frameCount > 2 * RenderResult.draftFrames
+        if let first = RenderResult.make(start.design, draft: isLong) {
+            take(first)
         }
+        if isLong { render() }
         send.onSuccess = { [weak self] in
-            guard let self = self, !self.hasSent else { return }
-            self.hasSent = true
-            self.scheduleSave()
+            guard let self = self else { return }
+            if !self.hasSent {
+                self.hasSent = true
+                self.scheduleSave()
+            }
+            self.followBadge()
+        }
+        send.onFirmware = { [weak self] found in
+            self?.foundFirmware = found
+        }
+        send.onFailure = { [weak self] code in
+            if code == "original" { self?.followBadge(quietly: true) }
         }
         if migrates && WebMigration.isNeeded {
             startMigration(replaceDesign: !foundFile)
@@ -212,11 +239,20 @@ final class LabModel {
     private func render() {
         let target = design
         worker.render(target) { [weak self] result in
-            guard let self = self else { return }
-            self.rendered = result.design
-            self.frames = result.frames
-            if self.info != result.info { self.info = result.info }
+            self?.take(result)
         }
+    }
+
+    private func take(_ result: RenderResult) {
+        frames = result.frames
+        shades = result.shades
+        if !result.isDraft {
+            rendered = result.design
+            renderedFirmware = result.firmware
+            wholeFrames = result.frames
+            wholeShades = result.shades
+        }
+        if info != result.info { info = result.info }
     }
 
     // MARK: Presets, shapes and random designs
@@ -231,7 +267,52 @@ final class LabModel {
     }
 
     func setKind(_ kind: DesignKind) {
+        if isLive { setLive(false) }
         edit(named: "Switch Mode") { $0.kind = kind }
+    }
+
+    // MARK: The badge
+
+    /// What the app makes follows the firmware: the original takes 40 frames of on and off, the lean one
+    /// long animations, levels of brightness and live frames.
+    func setFirmware(_ value: Firmware) {
+        guard value != firmware else { return }
+        if value == .original && isLive { setLive(false) }
+        firmware = value
+        Badge.firmware = value
+        samples = nil
+        render()
+        scheduleSave()
+    }
+
+    /// Takes over what the last connection found, so that nobody has to know which firmware a badge runs.
+    private func followBadge(quietly: Bool = false) {
+        guard let found = foundFirmware, found != firmware else { return }
+        foundFirmware = nil
+        setFirmware(found)
+        if quietly { return }
+        say(found == .lean ? "Custom firmware found. Long animations, shades and Live are on."
+            : "This badge has the original firmware. The app now makes animations for it.")
+    }
+
+    /// Opens or leaves the Live screen, where the badge shows what the camera sees.
+    func setLive(_ on: Bool) {
+        guard on != isLive, !on || firmware == .lean else { return }
+        if on {
+            guard !send.isSending else { return }
+            isLive = true
+            if !path.isEmpty { path = [] }
+            send.clear()
+            live.start()
+        } else {
+            isLive = false
+            live.stop()
+        }
+    }
+
+    /// Shades in place of on and off, for a pattern or the pattern behind a 3D shape.
+    func setShades(_ on: Bool) {
+        edit(named: "Change Shades") { $0.wantsShades = on }
     }
 
     func setText(_ text: String) {
@@ -376,11 +457,23 @@ final class LabModel {
         return (elapsed < 0 ? elapsed + length : elapsed) / length
     }
 
+    /// The place in `frames` that the badge would show at this moment. A draft has fewer frames than the
+    /// design, spread over the same loop.
+    private func index(at date: Date) -> Int {
+        let index = Int((phase(at: date) * Double(frames.count) + 1e-6).rounded(.down))
+        return min(max(index, 0), frames.count - 1)
+    }
+
     /// The frame the badge would show at this moment.
     func frame(at date: Date) -> Frame? {
         guard !frames.isEmpty else { return nil }
-        let index = Int((phase(at: date) * Double(design.frameCount) + 1e-6).rounded(.down))
-        return frames[min(max(index, 0), frames.count - 1)]
+        return frames[index(at: date)]
+    }
+
+    /// Its levels of brightness, if the design has them.
+    func shades(at date: Date) -> Shades? {
+        guard let shades = shades, shades.count == frames.count, !frames.isEmpty else { return nil }
+        return shades[index(at: date)]
     }
 
     /// The moment of the loop, 0 to 1, that the scope and the turning pad draw.
@@ -470,9 +563,12 @@ final class LabModel {
     // MARK: Output
 
     /// The current design with frames that belong to it. Computes them now if the preview is still behind.
-    private func current() -> (design: Design, frames: [Frame]) {
-        if rendered == design && !frames.isEmpty { return (design, frames) }
-        return (design, Frames.of(design))
+    private func current() -> (design: Design, frames: [Frame], shades: [Shades]?) {
+        if rendered == design && renderedFirmware == firmware && !wholeFrames.isEmpty {
+            return (design, wholeFrames, wholeShades)
+        }
+        let film = FrameRenderer(design).film()
+        return (design, film?.frames ?? [], film?.shades)
     }
 
     var exportName: String {
@@ -486,7 +582,7 @@ final class LabModel {
 
     /// For the share menu: made from the frames on screen, so that building the menu never has to wait.
     var sharedBadgeMagicJSON: String {
-        Export.badgeMagicJSON(Export.messages(for: rendered, frames: frames))
+        Export.badgeMagicJSON(Export.messages(for: rendered, frames: wholeFrames))
     }
 
     func editorCode() -> String {
@@ -495,11 +591,25 @@ final class LabModel {
     }
 
     func sendToBadge() {
-        guard !send.isSending else { return }
+        guard !send.isSending, !send.wantsLive else { return }
         let now = current()
+        foundFirmware = nil
         do {
-            let bytes = try Export.encode(Export.messages(for: now.design, frames: now.frames))
-            send.send(bytes, careful: careful)
+            // For the lean firmware: the animation as it stores it. A scrolling text that is too long
+            // for that goes the old way, which the lean firmware takes as well.
+            var container: [UInt8]?
+            if firmware == .lean {
+                container = try Export.container(for: now.design, frames: now.frames, shades: now.shades)
+            }
+            // The data for the original firmware goes along whenever it can hold the design, so that the
+            // same tap works on a badge that turns out to have it.
+            var legacy: [UInt8]?
+            if container == nil {
+                legacy = try Export.encode(Export.messages(for: now.design, frames: now.frames))
+            } else if now.shades == nil {
+                legacy = try? Export.encode(Export.messages(for: now.design, frames: now.frames))
+            }
+            send.send(legacy: legacy, container: container, careful: careful)
         } catch let error as ExportError {
             send.fail(error.message)
         } catch {
@@ -510,7 +620,8 @@ final class LabModel {
     // MARK: Saving
 
     private var state: AppState {
-        AppState(design: design, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned, ledTint: ledTint)
+        AppState(design: design, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned, ledTint: ledTint,
+                 firmware: firmware)
     }
 
     private func scheduleSave() {
