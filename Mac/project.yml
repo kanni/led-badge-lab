@@ -1,0 +1,92 @@
+name: LEDBadgeFlasher
+options:
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Signed "to run locally": no team and no certificate. The app runs on the Mac that built it,
+    # and anyone can sign it again with their own identity.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    PROVISIONING_PROFILE_SPECIFIER: ""
+targets:
+  LEDBadgeFlasher:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    dependencies:
+      - sdk: IOKit.framework
+    settings:
+      base:
+        # A placeholder in the same style as the iOS app's identifier.
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ledbadgeflasher
+        PRODUCT_NAME: LEDBadgeFlasher
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: LED Badge Flasher
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Lukas (kanni). MIT License."
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # The app starts the flashing tool as a child process and talks to USB devices, so it is not sandboxed.
+        ENABLE_APP_SANDBOX: "NO"
+        ENABLE_HARDENED_RUNTIME: "NO"
+        # The script below reads files outside the build folder.
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    postBuildScripts:
+      # Puts the flashing tool into Contents/Resources when Mac/Vendor/wchisp exists (scripts/build_mac.sh builds it).
+      # Without it the build still works, and the app looks for a wchisp that the user installed.
+      # This runs before Xcode signs the app, so the app's signature covers these files.
+      - name: Copy the flashing tool
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          res="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$res"
+          cp "$SRCROOT/THIRD-PARTY.md" "$res/THIRD-PARTY.md"
+          rm -f "$res/wchisp" "$res/wchisp-LICENSE.txt"
+          if [ -f "$SRCROOT/Vendor/wchisp" ]; then
+            cp "$SRCROOT/Vendor/wchisp" "$res/wchisp"
+            chmod 755 "$res/wchisp"
+            codesign --force --sign - "$res/wchisp"
+            if [ -f "$SRCROOT/Vendor/wchisp-LICENSE.txt" ]; then
+              cp "$SRCROOT/Vendor/wchisp-LICENSE.txt" "$res/wchisp-LICENSE.txt"
+            fi
+            echo "note: wchisp was copied into the app."
+          else
+            echo "note: Mac/Vendor/wchisp is absent. The app is built without the flashing tool."
+          fi
+  # Hosted tests: they run inside the app and use @testable import LEDBadgeFlasher.
+  LEDBadgeFlasherTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Tests
+    dependencies:
+      - target: LEDBadgeFlasher
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ledbadgeflasher.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LEDBadgeFlasher.app/Contents/MacOS/LEDBadgeFlasher"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  LEDBadgeFlasher:
+    build:
+      targets:
+        LEDBadgeFlasher: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - LEDBadgeFlasherTests
+    archive:
+      config: Release

@@ -1,0 +1,206 @@
+name: Mac flasher
+
+# Builds LED Badge Flasher, the Mac app in Mac/ that flashes badge firmware: unit tests, the app with the
+# flashing tool wchisp inside, and screenshots of its demo states.
+# It only starts when the Mac app's own files change, so the iOS app's builds are not affected.
+# On the claude branch the zip and the screenshots go to one prerelease, mac-flasher-preview.
+# On main the zip is added to the latest-build release, if that release exists. Nothing else there is changed.
+# wchisp is built from source with Rust once and then kept in a cache, because building it takes minutes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/nice-keller-xe3mnn, main]
+    paths:
+      - "Mac/**"
+      - "scripts/build_mac.sh"
+      - ".github/workflows/mac-flasher.yml"
+
+# macOS minutes cost more in private repositories, so a newer run replaces an older one.
+concurrency:
+  group: mac-flasher-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The same image as the iOS workflows.
+    runs-on: xcode-27
+    permissions:
+      contents: write # Only to attach the zip and the screenshots to a release.
+    timeout-minutes: 25
+    env:
+      PROJECT: Mac/LEDBadgeFlasher.xcodeproj
+      SCHEME: LEDBadgeFlasher
+      DD: build/MacDerivedData
+      APP: build/MacDerivedData/Build/Products/Release/LEDBadgeFlasher.app
+      ZIP: build/LEDBadgeFlasher-mac.zip
+      WCHISP_VERSION: "0.3.0" # The same number as in scripts/build_mac.sh.
+    steps:
+      - uses: actions/checkout@v6
+      - name: Tools
+        run: |
+          xcodebuild -version
+          sw_vers
+          uname -m
+          for tool in cargo rustup xcodegen gh; do
+            if command -v "$tool" >/dev/null; then echo "$tool: $(command -v "$tool")"; else echo "$tool: missing"; fi
+          done
+          mkdir -p build/logs build/shots
+      - name: Generate the project
+        id: project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          cd Mac && xcodegen generate
+      # The built tool, its licence text and its source package. With these, Rust is not needed at all.
+      - name: Look for a built wchisp
+        id: tool
+        uses: actions/cache/restore@v5
+        with:
+          path: Mac/Vendor
+          key: wchisp-${{ env.WCHISP_VERSION }}-${{ runner.os }}-${{ runner.arch }}-v1
+      # A problem with Rust never stops the app build: the app is then built without the tool.
+      - name: Set up Rust for wchisp
+        id: rust
+        if: steps.tool.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          case "$(uname -m)" in
+            arm64) other=x86_64-apple-darwin ;;
+            *)     other=aarch64-apple-darwin ;;
+          esac
+          if ! command -v cargo >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable 2>&1 | tail -n 15 | cut -c1-900
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo --version
+          # The second architecture, for a tool that runs on Intel and Apple silicon Macs.
+          if command -v rustup >/dev/null; then
+            rustup target add "$other" 2>&1 | tail -n 5 | cut -c1-900
+            rustup target list --installed
+          else
+            echo "rustup is missing, so wchisp is built for $(uname -m) only."
+          fi
+      # First the tests: they are the quickest sign that the sources compile.
+      - name: Run the unit tests
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          xcodebuild test -project "$PROJECT" -scheme "$SCHEME" -destination 'platform=macOS' \
+            -derivedDataPath "$DD" CODE_SIGN_IDENTITY=- > build/logs/mac-tests.log 2>&1 || true
+          grep -E "error:|warning: unre|failed|Executed|\*\* TEST" build/logs/mac-tests.log | cut -c1-900 | head -150 || true
+          if ! grep -q "\*\* TEST SUCCEEDED \*\*" build/logs/mac-tests.log; then
+            echo "--- last lines of the test log"
+            tail -n 40 build/logs/mac-tests.log | cut -c1-900
+            exit 1
+          fi
+      - name: Build the app
+        id: app
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          bash scripts/build_mac.sh 2>&1 | tee build/logs/build_mac.log | cut -c1-900
+          [ -f "$ZIP" ]
+          if [ -f "$APP/Contents/Resources/wchisp" ]; then echo "tool=included" >> "$GITHUB_OUTPUT"; else echo "tool=not included" >> "$GITHUB_OUTPUT"; fi
+      - name: Keep the built wchisp
+        if: always() && steps.tool.outputs.cache-hit != 'true' && hashFiles('Mac/Vendor/wchisp') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: Mac/Vendor
+          key: ${{ steps.tool.outputs.cache-primary-key }}
+      # The app shows fixed content when it is opened with --demo-state. The whole screen is captured,
+      # because capturing one window needs a permission that this machine may not give.
+      # It may fail where there is no screen session, so it never decides the result.
+      - name: Take screenshots
+        id: shots
+        if: steps.app.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          binary="$APP/Contents/MacOS/LEDBadgeFlasher"
+          taken=0
+          for state in idle file waiting flashing "done" failed; do
+            "$binary" --demo-state="$state" > "build/logs/demo-$state.log" 2>&1 &
+            pid=$!
+            sleep 4
+            if kill -0 "$pid" 2>/dev/null; then
+              if screencapture -x "build/shots/mac-$state.png" 2>> "build/logs/demo-$state.log"; then
+                taken=$((taken + 1))
+              else
+                echo "$state: the screen could not be captured"
+              fi
+              kill "$pid" 2>/dev/null || true
+            else
+              echo "$state: the app did not stay open"
+            fi
+            wait "$pid" 2>/dev/null || true
+            tail -n 5 "build/logs/demo-$state.log" | cut -c1-900
+          done
+          ls -l build/shots
+          echo "$taken of 6 screenshots taken"
+          [ "$taken" -eq 6 ]
+      - name: Publish to a release
+        if: always() && steps.app.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=("$ZIP")
+          # The source of the bundled tool, offered in the same place as the app that carries it.
+          source="build/wchisp-${WCHISP_VERSION}-source.crate"
+          [ -f "$source" ] && files+=("$source")
+          case "$GITHUB_REF_NAME" in
+            claude/nice-keller-xe3mnn)
+              tag=mac-flasher-preview
+              notes="Preview of LED Badge Flasher for the Mac, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Not notarized: see the README for the first launch. Tests: ${{ steps.tests.outcome }}. wchisp: ${{ steps.app.outputs.tool }}."
+              gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Mac flasher preview" --notes "$notes"
+              gh release upload "$tag" "${files[@]}" --clobber
+              if ls build/shots/*.png >/dev/null 2>&1; then
+                gh release upload "$tag" build/shots/*.png --clobber
+              fi
+              gh release edit "$tag" --prerelease --notes "$notes"
+              ;;
+            main)
+              if [ "${{ steps.tests.outcome }}" != success ]; then
+                echo "The tests did not pass, so nothing is published."
+              elif gh release view latest-build >/dev/null 2>&1; then
+                gh release upload latest-build "${files[@]}" --clobber
+              else
+                echo "There is no latest-build release yet, so nothing is published. The zip is in this run's artifacts."
+              fi
+              ;;
+            *)
+              echo "Nothing is published from $GITHUB_REF_NAME. The zip is in this run's artifacts."
+              ;;
+          esac
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: logs
+          path: build/logs
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots
+          path: build/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: LEDBadgeFlasher-mac
+          path: ${{ env.ZIP }}
+          if-no-files-found: ignore
+      - name: Result
+        if: always()
+        run: |
+          echo "project: ${{ steps.project.outcome }}, tests: ${{ steps.tests.outcome }}, app: ${{ steps.app.outcome }}, wchisp: ${{ steps.app.outputs.tool || 'unknown' }}, rust: ${{ steps.rust.outcome }}, screenshots: ${{ steps.shots.outcome }}"
+          [ "${{ steps.app.outcome }}" = success ] && [ "${{ steps.tests.outcome }}" = success ]

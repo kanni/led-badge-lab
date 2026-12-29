@@ -110,6 +110,28 @@ If no badge is found, press the top button again, hold the badge close, and clos
 
 The **More** menu also keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
 
+## Flash firmware from a Mac
+
+**LED Badge Flasher** is a small Mac app that puts a firmware file (`.bin`) on the badge over USB. It is separate from LED Lab and needs macOS 14 or later.
+
+<!-- mac screenshot -->
+
+**Get it:** download `LEDBadgeFlasher-mac.zip` from [the latest build](https://github.com/kanni/led-badge-lab/releases/tag/latest-build), open the zip and move the app to your Applications folder.
+
+**First launch:** the app is not notarized by Apple, so macOS will not open it with a double click the first time. On macOS 15 and later, try to open it once, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. On macOS 14, right-click the app and choose **Open**.
+
+**Flash:**
+
+1. Choose the `.bin` file for your board.
+2. Press **Flash Badge**.
+3. Hold **KEY2** on the badge for 3 seconds. The app does the rest and says when it is done.
+
+Use a USB cable that carries data. Many cables that come with small gadgets only charge, and the Mac then never sees the badge.
+
+Flashing replaces the badge's firmware. Only use a file that was made for your board.
+
+**Build it yourself:** on a Mac with Xcode and XcodeGen, run `bash scripts/build_mac.sh`. The result is `build/LEDBadgeFlasher-mac.zip`. The app does the flashing with the tool [wchisp](https://github.com/ch32-rs/wchisp), and the script builds it into the app if [Rust](https://rustup.rs) is installed. Without Rust the app is built without the tool and uses a wchisp that you installed yourself, for example with `cargo install wchisp`.
+
 ## Build it yourself
 
 **On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
@@ -131,5 +153,7 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 The code is under the [MIT License](LICENSE). The fonts in `App/Sources/Engine/FontData.swift` are not: seven are under the SIL Open Font License, seven under the permissive notice of Adobe and Digital, and four are in the public domain. Keep `App/FontLicenses.txt` with any copy of them.
 
 The fonts are bitmaps made from Tiny5, Micro 5, Silkscreen, Bitcount, Press Start 2P, Jersey 10, Terminus and the X Window System fonts. Their authors and licences are in [App/FontLicenses.txt](App/FontLicenses.txt).
+
+LED Badge Flasher for the Mac carries the separate program wchisp, which is under the GNU General Public License 2. Its source and licence are named in [Mac/THIRD-PARTY.md](Mac/THIRD-PARTY.md).
 
 LED Lab is an independent project. It is not connected to any badge maker or to Badge Magic.
