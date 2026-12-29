@@ -110,7 +110,15 @@ With a free Apple Account the app stops opening after 7 days. Refresh it before 
 
 siboot asks for your Apple Account password. Only enter it in siboot from the official `FrizzleM/siboot` repository.
 
-**Other ways:** SideStore, AltStore and Sideloadly can install the same IPA, also with the 7 day limit.
+**Follow new builds:** Add this source in **AltStore Classic → Sources** or **siboot → Tools → Sources**:
+
+```text
+https://kanni.github.io/led-badge-lab/altstore.json
+```
+
+Install LED Lab from the source. AltStore detects new builds automatically and offers them under **My Apps**. Refreshing a signature alone does not install an update.
+
+**Other ways:** SideStore and Sideloadly can install the same IPA, also with the 7 day limit.
 
 ## Send to the badge
 
@@ -127,6 +135,8 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 ## Build it yourself
 
 **On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
+
+**GitHub Pages:** Set **Settings → Pages → Source** to **GitHub Actions**. The **Publish homepage and app source** workflow publishes `docs/` with `altstore.json` generated from the latest released IPA after successful main builds and homepage changes. Run it manually to publish an existing release without rebuilding.
 
 **On a Mac:** with Xcode and [Homebrew](https://brew.sh): `brew install xcodegen`, then `bash scripts/build_ipa.sh` for the IPA. To run it from Xcode, use `xcodegen generate`, open `LEDFunctionLab.xcodeproj`, choose your team under **Signing & Capabilities**, change the bundle identifier to one of your own, and press Run.
 
