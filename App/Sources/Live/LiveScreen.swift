@@ -8,8 +8,16 @@ struct LiveBadge: View {
         LEDMatrix(frame: nil, shades: model.live.shades)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Badge Preview")
-            .accessibilityValue(model.live.source == .camera ? "Live picture from the camera" : "What you say, as moving text")
+            .accessibilityValue(LiveBadge.spoken(model.live.source))
             .accessibilityAddTraits(.isImage)
+    }
+
+    private static func spoken(_ source: LiveSource) -> String {
+        switch source {
+        case .camera: return "Live picture from the camera"
+        case .subtitles: return "What you say, as moving text"
+        case .doom: return "A strip of the game's picture"
+        }
     }
 }
 
@@ -41,14 +49,14 @@ struct LiveLayout {
     }
 }
 
-/// The display of the Live screen: the camera's picture, or what was said.
+/// The display of the Live screen: the picture of the camera or of the game, or what was said.
 struct LiveDisplay: View {
     let model: LabModel
     var readout: Readout?
 
     var body: some View {
         switch model.live.source {
-        case .camera:
+        case .camera, .doom:
             CameraDisplay(model: model, readout: readout)
         case .subtitles:
             SubtitleDisplay(model: model, readout: readout)
@@ -113,7 +121,7 @@ struct SubtitleDisplay: View {
     }
 }
 
-/// The camera's picture, with a frame around the part that the badge shows.
+/// The picture of the camera or of the game, with a frame around the part that the badge shows.
 /// Drag to move the frame, pinch to make it smaller or larger.
 struct CameraDisplay: View {
     let model: LabModel
@@ -129,7 +137,7 @@ struct CameraDisplay: View {
             glass(live: live, size: proxy.size)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Camera Picture")
+        .accessibilityLabel(live.source == .doom ? "Game Picture" : "Camera Picture")
         .accessibilityValue(live.problem ?? "The frame marks the part that the badge shows")
         .accessibilityActions {
             Button("Zoom In") { live.edit { $0.zoom = min($0.zoom * 1.25, LiveLook.zooms.high) } }
@@ -185,9 +193,11 @@ struct CameraDisplay: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
             } else if live.picture == nil {
-                Text("Starting the camera.")
+                Text(CameraDisplay.waitingText(live))
                     .font(Panel.text(12, weight: .medium))
-                    .foregroundStyle(Panel.dim)
+                    .foregroundStyle(live.source == .doom && live.game.phase == .needsFile ? Panel.label : Panel.dim)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
             } else {
                 Color.clear
             }
@@ -202,11 +212,25 @@ struct CameraDisplay: View {
                 .padding(.bottom, 6)
         }
         .overlay(alignment: .bottomTrailing) {
-            GlassCaption(text: live.usesFront ? "FRONT CAMERA" : "BACK CAMERA")
+            GlassCaption(text: CameraDisplay.sourceCaption(live))
                 .padding(.trailing, 10)
                 .padding(.bottom, 6)
         }
         .allowsHitTesting(false)
+    }
+
+    /// What the glass says while there is no picture yet.
+    private static func waitingText(_ live: LiveController) -> String {
+        guard live.source == .doom else { return "Starting the camera." }
+        if live.game.phase == .needsFile {
+            return "Doom needs its game file, which is not part of LED Lab. Press FILE and choose DOOM1.WAD, DOOM.WAD, DOOM2.WAD or freedoom1.wad. You can also put the file into the LED Lab folder in the Files app."
+        }
+        return "Starting Doom."
+    }
+
+    private static func sourceCaption(_ live: LiveController) -> String {
+        if live.source == .doom { return (live.game.started ?? live.game.chosen ?? "NO GAME FILE").uppercased() }
+        return live.usesFront ? "FRONT CAMERA" : "BACK CAMERA"
     }
 
     // MARK: Touch
@@ -254,7 +278,7 @@ struct CameraDisplay: View {
 enum LiveKnobs {
     static func knobs(for source: LiveSource) -> [KnobID] {
         switch source {
-        case .camera: return [.liveZoom, .liveBrightness, .liveContrast, .liveLevels]
+        case .camera, .doom: return [.liveZoom, .liveBrightness, .liveContrast, .liveLevels]
         case .subtitles: return [.liveFont, .liveSpeed]
         }
     }
@@ -400,17 +424,23 @@ struct LiveSourceKeys: View {
             key("SUBTITLES", name: "Subtitles", isOn: live.source == .subtitles) {
                 live.setSource(.subtitles)
             }
-            if live.source == .camera {
+            key("DOOM", name: "Doom", isOn: live.source == .doom) {
+                live.setSource(.doom)
+            }
+            switch live.source {
+            case .camera:
                 key("FLIP", name: live.usesFront ? "Use the Back Camera" : "Use the Front Camera", isOn: false) {
                     live.setFront(!live.usesFront)
                 }
                 key("FREEZE", name: "Freeze the Picture", isOn: live.isFrozen) {
                     live.setFrozen(!live.isFrozen)
                 }
-            } else {
+            case .subtitles:
                 key("CLEAR", name: "Clear the Text", isOn: false) {
                     live.clearSubtitles()
                 }
+            case .doom:
+                GameFileKey(model: model)
             }
         }
     }
@@ -493,8 +523,14 @@ struct LiveControls: View {
             LiveSourceKeys(model: model)
                 .frame(height: metrics.waveHeight)
             LiveKnobRow(model: model, state: state, knobSize: metrics.knobSize)
-            LiveLampKeys(model: model)
-                .frame(height: metrics.lampHeight)
+            if model.live.source == .doom {
+                // The game's keys take the room of the lamp keys and of the preset keys that a design has below them.
+                DoomKeys(model: model)
+                    .frame(height: metrics.lampHeight + metrics.spacing + metrics.presetHeight + (metrics.knobSize < 56 ? 0 : 30))
+            } else {
+                LiveLampKeys(model: model)
+                    .frame(height: metrics.lampHeight)
+            }
         }
     }
 }

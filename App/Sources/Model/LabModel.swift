@@ -121,6 +121,9 @@ final class LabModel {
         firmware = start.firmware
         Badge.firmware = start.firmware
         live.send = send
+        live.onQuitGame = { [weak self] in
+            self?.setLive(false)
+        }
         // A long animation is drawn in the background, like every change after this one.
         let isLong: Bool = !start.design.isText && !start.design.isStill && start.design.frameCount > 2 * RenderResult.draftFrames
         if let first = RenderResult.make(start.design, draft: isLong) {

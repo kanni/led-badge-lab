@@ -38,7 +38,7 @@ struct StatusLine: View {
             if let problem = model.live.problem {
                 return StatusContent(symbol: "exclamationmark.triangle", text: problem, isStrong: true, lines: 3)
             }
-            let what: String = model.live.source == .camera ? "The badge shows the part in the frame." : "The badge shows what you say."
+            let what: String = model.live.source == .subtitles ? "The badge shows what you say." : "The badge shows the part in the frame."
             return StatusContent(symbol: nil, text: "Press the badge’s Bluetooth button, then START. " + what, lines: 2)
         }
         if let warning = model.info.warning {
@@ -152,7 +152,7 @@ struct BottomKeys: View {
         .buttonStyle(PanelKeyStyle(isLit: isCurrent))
         .frame(maxWidth: showsSend ? 56 : CGFloat.infinity)
         .accessibilityLabel(Text("Live"))
-        .accessibilityHint(Text("Shows the camera or what you say on the badge"))
+        .accessibilityHint(Text("Shows the camera, what you say or the game Doom on the badge"))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
             Text("Live")
@@ -198,7 +198,7 @@ struct SendKey: View {
         if forLive {
             title = isShowing ? "STOP" : (isSending ? "CANCEL" : "START")
             name = isShowing ? "Stop Live" : (isSending ? "Cancel Connecting" : "Start Live")
-            hint = isShowing || isSending ? "" : "Press the badge’s Bluetooth button first. The badge shows the camera or what you say until you stop."
+            hint = isShowing || isSending ? "" : "Press the badge’s Bluetooth button first. The badge shows the camera, what you say or the game until you stop."
         }
         let value: String = isSending || isShowing ? send.message : ""
         let lampOn: Bool = isSending || isShowing || (!forLive && send.phase == .done)
