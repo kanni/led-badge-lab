@@ -70,6 +70,7 @@ A badge with the [lean firmware](https://github.com/kanni/led-badge-firmware) ca
 - **Live:** the **LIVE** key next to **TEXT** turns the badge into a small display that follows the phone. **START** connects, and the badge keeps following until **STOP**.
   - **Camera:** a frame on the picture marks the part the badge shows: drag to move it, pinch to zoom. Knobs set brightness, contrast and the number of shades (16, 4 or 2), keys flip the camera and freeze the picture.
   - **Subtitles:** the badge shows what you say, as a line of text that follows your voice. The app listens with the microphone the phone is using, so with earphones in it is theirs, and recognises speech on the device where your language allows it. Choose the font, the speed and the language; the line moves out after a few quiet seconds.
+  - **Doom:** play Doom in the app, and the badge shows a strip of the game's picture as you play. LED Lab holds no game data, so the first time press **FILE** and choose a game file from the Files app: `DOOM1.WAD` of the shareware version, `DOOM.WAD` or `DOOM2.WAD` of a game you own, or the free [Freedoom](https://freedoom.github.io). You can also put the file into the **LED Lab** folder that the Files app shows under **On My iPhone**. The pad walks and turns, the keys fire, open doors, step aside and change the weapon, and **MENU**, **OK** and **YES** work the game's own menu. A game controller works too. The frame on the picture marks the strip for the badge, as with the camera. There is no sound. The game pauses when you leave the Live screen and goes on when you come back; to play another game file, close the app and open it again.
 
 The app asks the badge which firmware it runs each time it connects, and follows the answer. **Settings > Badge** shows the choice and lets you change it by hand.
 
@@ -175,6 +176,7 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `design/icons` holds the programs that draw the app icons, and `scripts/install_icons.py` puts the finished pictures into the app.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
+- `App/Doom` holds the Doom engine, in C, and `LabDoom.c`, which runs it on its own thread and hands its pictures to `App/Sources/Live/DoomFeed.swift`. The engine can not be started twice in one run of the app.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.
 
@@ -183,6 +185,8 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 The code is under the [MIT License](LICENSE). The fonts in `App/Sources/Engine/FontData.swift` are not: seven are under the SIL Open Font License, seven under the permissive notice of Adobe and Digital, and four are in the public domain. Keep `App/FontLicenses.txt` with any copy of them.
 
 The fonts are bitmaps made from Tiny5, Micro 5, Silkscreen, Bitcount, Press Start 2P, Jersey 10, Terminus and the X Window System fonts. Their authors and licences are in [App/FontLicenses.txt](App/FontLicenses.txt).
+
+The Doom engine in `App/Doom/engine` is [doomgeneric](https://github.com/ozkl/doomgeneric), which is under the GNU General Public License 2. With it inside, the app as a whole, and so the IPA, is passed on under that licence; the source is this repository. [App/Doom/DoomLicense.txt](App/Doom/DoomLicense.txt) has the licence and what was changed. The app holds no game data. Doom is a trademark of id Software, and LED Lab is not connected to id Software.
 
 LED Badge Flasher for the Mac carries the separate program wchisp, which is under the GNU General Public License 2. Its source and licence are named in [Mac/THIRD-PARTY.md](Mac/THIRD-PARTY.md).
 
