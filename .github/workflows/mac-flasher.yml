@@ -126,6 +126,10 @@ jobs:
         run: |
           binary="$APP/Contents/MacOS/LEDBadgeFlasher"
           taken=0
+          # The Dock hides: on this small screen it would cover the bottom of the window.
+          defaults write com.apple.dock autohide -bool true
+          killall Dock || true
+          sleep 3
           for state in idle file waiting flashing "done" failed; do
             "$binary" --demo-state="$state" > "build/logs/demo-$state.log" 2>&1 &
             pid=$!
