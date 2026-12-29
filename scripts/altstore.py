@@ -14,15 +14,16 @@ with ZipFile(ipa) as archive:
     plist = archive.getinfo("Payload/LEDFunctionLab.app/Info.plist")
     info = plistlib.loads(archive.read(plist))
 
+release = info["CFBundleShortVersionString"]
 build = info["CFBundleVersion"]
 version = {
-    "version": info["CFBundleShortVersionString"],
+    "version": release,
     "buildVersion": build,
     "localizedDescription": f"Build {build}",
     "date": date(*plist.date_time[:3]).isoformat(),
     "minOSVersion": info["MinimumOSVersion"],
     "size": ipa.stat().st_size,
-    "downloadURL": f"https://github.com/kanni/led-badge-lab/releases/download/latest-build/{ipa.name}?build={build}",
+    "downloadURL": f"https://github.com/kanni/led-badge-lab/releases/download/latest-build/{ipa.name}?version={release}&build={build}",
 }
 app = {
     "name": info["CFBundleDisplayName"],

@@ -1,7 +1,7 @@
 name: Build IPA
 
 # Updates the latest-build release. If the native-swift branch has already built and tested the same app files,
-# that IPA is published as it is. Otherwise, and when started by hand, the app is tested and built here.
+# only the release version is stamped onto that IPA. Otherwise, and when started by hand, the app is tested and built here.
 on:
   workflow_dispatch:
   push:
@@ -47,6 +47,7 @@ jobs:
           git cat-file -e "$built^{commit}" 2>/dev/null || build "The commit of the preview build is not known here."
           git diff --quiet "$built" HEAD -- App Tests project.yml scripts/build_ipa.sh || build "The app files differ from the preview build."
           gh release download native-swift-preview --pattern "$IPA" || build "The preview build has no IPA."
+          python3 scripts/version_ipa.py "$IPA"
           sha256sum "$IPA"
           gh release view latest-build >/dev/null 2>&1 || build "There is no latest-build release yet."
           gh release upload latest-build "$IPA" --clobber
@@ -80,7 +81,9 @@ jobs:
           xcodebuild test -quiet -project LEDFunctionLab.xcodeproj -scheme LEDFunctionLab \
             -destination "id=$phone" -derivedDataPath /tmp/DerivedData 2>&1 | tail -n 60
       - name: Build the unsigned IPA
-        run: bash scripts/build_ipa.sh
+        run: |
+          bash scripts/build_ipa.sh
+          python3 scripts/version_ipa.py "$IPA"
       - uses: actions/upload-artifact@v6
         with:
           name: LEDFunctionLab-unsigned

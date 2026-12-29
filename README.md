@@ -163,7 +163,7 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 
 ## Build it yourself
 
-**On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
+**On GitHub:** a push to `main` puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If the `native-swift` branch has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. In both cases the **Build IPA** run number becomes the patch version (for example, run 42 turns `3.3` into `3.3.42`), so clients that only compare app versions can see updates. You can also open **Actions > Build IPA > Run workflow**. Changes to the README or the web page alone do not start a build. In a private repository, builds use up your included Actions minutes.
 
 **GitHub Pages:** Set **Settings → Pages → Source** to **GitHub Actions**. The **Publish homepage and app source** workflow publishes `docs/` with `altstore.json` generated from the latest released IPA after successful main builds and homepage changes. Run it manually to publish an existing release without rebuilding.
 
