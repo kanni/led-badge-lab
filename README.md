@@ -14,7 +14,7 @@ LED Lab is a native SwiftUI app that works like a small instrument: the badge at
   <img src="docs/screens/home.png" width="24%" alt="The first screen with a pattern">
   <img src="docs/screens/home3d.png" width="24%" alt="The first screen with a 3D cube">
   <img src="docs/screens/text.png" width="24%" alt="The first screen with a text">
-  <img src="docs/screens/presets.png" width="24%" alt="All presets with moving previews">
+  <img src="docs/screens/presets.png" width="24%" alt="The Library with all presets">
 </p>
 
 ## Features
@@ -39,7 +39,7 @@ Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six 
 22 shapes that spin, swing, tumble, bounce or fly towards you. Turn them by dragging, show up to five copies, and put a pattern behind them.
 
 <p align="center">
-  <img src="docs/screens/adjust3d.png" width="24%" alt="Turning a 3D shape by dragging">
+  <img src="docs/screens/adjust3d.png" width="24%" alt="The movement of a 3D shape">
   <img src="docs/screens/shapes.png" width="24%" alt="The 3D shapes">
 </p>
 
@@ -80,7 +80,7 @@ A design is a pile of up to four layers, and each layer is a pattern, a 3D shape
 
 <p align="center">
   <img src="docs/screens/layers.png" width="24%" alt="Three layers in the drawer under the badge">
-  <img src="docs/screens/library.png" width="24%" alt="The Library with all presets">
+  <img src="docs/screens/library.png" width="24%" alt="The 3D shapes in the Library">
 </p>
 
 ### And also
