@@ -69,7 +69,7 @@ section { margin: 14px 0; }
 /* The firmware switch: a dark track, and a light thumb under the chosen side. */
 .switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--glass); box-shadow: 0 0 0 1px var(--edge) inset; }
 .switch::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: linear-gradient(#e6e6e6, #b8b8b8); transition: transform .18s ease; }
-.switch.custom::before { transform: translateX(100%); }
+.switch.right::before { transform: translateX(100%); }
 .switch button { position: relative; min-height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: none; cursor: pointer; color: var(--soft);
   font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
 .switch button[aria-pressed="true"] { color: #14161a; }
@@ -182,14 +182,18 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
   <section class="module" aria-label="The same pattern on both firmwares">
     <div class="badge">
       <div class="glass">
-        <canvas id="led" role="img" aria-label="An LED badge with 44 by 11 lights showing moving slanted stripes with soft edges"></canvas>
+        <canvas id="led" role="img" aria-label="An LED badge with 44 by 11 lights showing a moving plasma pattern"></canvas>
         <div class="still" role="img" aria-label="An LED badge with 44 by 11 lights showing slanted stripes"></div>
       </div>
     </div>
     <div class="hero-row" id="hero" hidden>
-      <div class="switch custom" id="switch" role="group" aria-label="Firmware">
-        <button type="button" data-fw="stock" aria-pressed="false">Stock</button>
-        <button type="button" data-fw="custom" aria-pressed="true">Custom</button>
+      <div class="switch right" role="group" aria-label="Firmware">
+        <button type="button" data-set="fw" data-value="stock" aria-pressed="false">Stock</button>
+        <button type="button" data-set="fw" data-value="custom" aria-pressed="true">Custom</button>
+      </div>
+      <div class="switch" role="group" aria-label="Pattern">
+        <button type="button" data-set="pattern" data-value="plasma" aria-pressed="true">Plasma</button>
+        <button type="button" data-set="pattern" data-value="lines" aria-pressed="false">Lines</button>
       </div>
       <p class="note" id="fwnote">Custom firmware: 16 levels of brightness per LED.</p>
     </div>
@@ -366,14 +370,14 @@ button.addEventListener("click", async () => {
   setTimeout(() => { button.textContent = "Copy"; }, 2000);
 });
 
-// The live badge: one curve, swept over 44 x 11 LEDs as slanted lines. The stock firmware gets it dithered
-// to on and off, the custom firmware in 16 levels of brightness.
+// The live badge: one curve on 44 x 11 LEDs, as the app's Plasma preset or as slanted lines.
+// The stock firmware gets on and off, the custom firmware 16 levels of brightness.
 (() => {
   const W = 44, H = 11, N = 48, TAU = Math.PI * 2;
   const led = document.getElementById("led"), plot = document.getElementById("plot");
   const lc = led.getContext && led.getContext("2d"), pc = plot.getContext && plot.getContext("2d");
   if (!lc || !pc) { document.documentElement.className = ""; return; }
-  const hero = document.getElementById("hero"), sw = document.getElementById("switch"), scope = document.getElementById("scope"), note = document.getElementById("fwnote");
+  const hero = document.getElementById("hero"), scope = document.getElementById("scope"), note = document.getElementById("fwnote");
   hero.hidden = scope.hidden = false;
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -387,19 +391,45 @@ button.addEventListener("click", async () => {
     steps: u => -0.9 + 0.6 * Math.floor(u * 4),
   };
   const curve = new Float32Array(N), on = new Uint8Array(W * H); // on: the level of each LED, 0 to 15
-  for (let i = 0; i < N; i++) { const u = i / N; curve[i] = .78 * Math.sin(TAU * u) + .2 * Math.sin(2 * TAU * u + 1.2); }
+  for (let i = 0; i < N; i++) curve[i] = Math.sin(TAU * i / N);
   const tint = [255, 199, 13];
-  let shades = true, time = .35, last = 0, raf = 0, dirty = true, dpr = 1;
+  let shades = true, plasma = true, time = .35, last = 0, raf = 0, dirty = true, dpr = 1;
 
   const at = p => { p = (p - Math.floor(p)) * N; const i = p | 0, f = p - i; return curve[i] * (1 - f) + curve[(i + 1) % N] * f; };
   // The LED colour: mul darkens it, white mixes in white, alpha makes it clear.
   const tc = (mul = 1, white = 0, alpha = 1) => "rgba(" + tint.map(v => Math.round(v * mul + (255 - v * mul) * white)).join(",") + "," + alpha + ")";
 
+  // The noise of the app's formulas: random values on a grid, blended, that repeat after `period` steps in time.
+  const hash = (i, j, k) => {
+    let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul((k | 0) + 11, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1103515245); h = Math.imul(h ^ (h >>> 16), 2246822519);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  };
+  const ease = v => v * v * (3 - 2 * v);
+  function noise(x, y, z, period) {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = ease(x - i), b = ease(y - j), c = ease(z - k);
+    const layer = n => { n %= period; return (hash(i, j, n) * (1 - a) + hash(i + 1, j, n) * a) * (1 - b) + (hash(i, j + 1, n) * (1 - a) + hash(i + 1, j + 1, n) * a) * b; };
+    return layer(k) * (1 - c) + layer(k + 1) * c;
+  }
+  // The Plasma preset of the app: a wave, rings and noise added up, shown as bands. One loop takes 6.7 seconds.
+  function plasmaLevel(px, py, t) {
+    const x = px - 21.5, y = py - 5;
+    const v = at((x * .8660254 + y * .5) / 24 - t) + at(Math.hypot(x - 8, y * 1.4) / 20 - t) + 3 * noise(x / 10 + 4, y / 5, 4 * t, 4) - 1.5;
+    const bands = v * .75 + 1e-9, part = bands - Math.floor(bands), W_ = .35;
+    if (!shades) return part < W_ ? 15 : 0;
+    let away = Math.abs(part - W_ / 2); away = Math.min(away, 1 - away);
+    return Math.round(15 * Math.pow(Math.max(0, Math.min(1, 1.5 - 2 * away / W_)), 2.2 / 2.6));
+  }
+  function linesLevel(x, y) {
+    const v = at(((x - 21.5) * CA + (y - 5) * SA) / PERIOD - time) * .8 + .5;
+    return shades ? Math.round(Math.max(0, Math.min(1, v)) * 15) : v > (BAYER[(x & 3) * 4 + (y & 3)] + .5) / 16 ? 15 : 0;
+  }
+
   function frame() {
     let changed = dirty;
+    const t = time / 2 % 1; // time runs at 0.3 a second
     for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
-      const v = at(((x - 21.5) * CA + (y - 5) * SA) / PERIOD - time) * .8 + .5, k = x * H + y;
-      const o = shades ? Math.round(Math.max(0, Math.min(1, v)) * 15) : v > (BAYER[(x & 3) * 4 + (y & 3)] + .5) / 16 ? 15 : 0;
+      const k = x * H + y, o = plasma ? plasmaLevel(x, y, t) : linesLevel(x, y);
       if (o !== on[k]) { on[k] = o; changed = true; }
     }
     if (changed) drawBadge();
@@ -470,12 +500,15 @@ button.addEventListener("click", async () => {
   }
   const changed = () => { dirty = true; frame(); drawPlot(); };
 
-  // The two firmware keys: the same pattern, as each firmware shows it.
+  // The two switches: which firmware plays the pattern, and which pattern.
   const NOTES = { stock: "Stock firmware: every LED is on or off.", custom: "Custom firmware: 16 levels of brightness per LED." };
   hero.addEventListener("click", e => {
-    const k = e.target.closest("[data-fw]"); if (!k) return;
-    for (const o of hero.querySelectorAll("[data-fw]")) o.setAttribute("aria-pressed", o === k);
-    shades = k.dataset.fw === "custom"; sw.classList.toggle("custom", shades); note.textContent = NOTES[k.dataset.fw];
+    const k = e.target.closest("[data-set]"); if (!k) return;
+    const both = k.parentNode.children;
+    for (const o of both) o.setAttribute("aria-pressed", o === k);
+    k.parentNode.classList.toggle("right", k === both[1]);
+    if (k.dataset.set === "fw") { shades = k.dataset.value === "custom"; note.textContent = NOTES[k.dataset.value]; }
+    else plasma = k.dataset.value === "plasma";
     changed();
   });
 
