@@ -7,40 +7,67 @@ enum InstrumentContent {
 }
 
 /// The sizes of the panel. They are fixed and do not follow the text size; a low screen gets the tighter sets.
+/// The display takes the height that the rows leave.
 struct PanelMetrics {
     var spacing: CGFloat = Panel.spacing
     var knobSize: CGFloat = 60
     var waveHeight: CGFloat = 44
     var lampHeight: CGFloat = 50
     var presetHeight: CGFloat = 44
-    var bottomHeight: CGFloat = 56
     var top: CGFloat = 6
-    var bottom: CGFloat = 8
+    var bottom: CGFloat = 6
 
-    /// The height is what the title bar and the tab bar leave: about 550 points on the smallest phone,
-    /// about 635 on a small one and 665 or more on the others.
+    /// Two lines of the status line.
+    static let statusHeight: CGFloat = 26
+    /// The lowest the display gets to make room for the open layer drawer.
+    static let lowestDisplay: CGFloat = 62
+
+    /// The height is what lies between the status bar of the phone and the raised key of the tab bar:
+    /// about 570 points on the smallest phone, 650 on a small one, 690 on the usual ones and 765 on a large one.
     static func fitting(height: CGFloat) -> PanelMetrics {
         var metrics = PanelMetrics()
-        if height < 660 {
+        if height < 730 {
             metrics.spacing = 5
-            metrics.knobSize = 52
-            metrics.top = 2
+            metrics.waveHeight = 42
+            metrics.lampHeight = 48
+            metrics.presetHeight = 42
+            metrics.top = 4
             metrics.bottom = 4
         }
-        if height < 580 {
-            metrics.spacing = 4
-            metrics.knobSize = 48
+        if height < 665 {
+            metrics.knobSize = 54
             metrics.waveHeight = 40
             metrics.lampHeight = 46
             metrics.presetHeight = 40
-            metrics.bottomHeight = 48
+        }
+        if height < 600 {
+            metrics.spacing = 4
+            metrics.knobSize = 48
+            metrics.top = 2
         }
         return metrics
     }
 
-    /// The lowest the display gets in a column of this height, while nothing is typed.
-    static func lowestDisplay(height: CGFloat) -> CGFloat {
-        height < 660 ? 100 : 150
+    /// The knobs with their names and values, in their box.
+    var knobRowHeight: CGFloat { knobSize + 42 }
+
+    /// The badge in its housing and the tab of the drawer, for the width they get.
+    static func badgeHeight(width: CGFloat) -> CGFloat {
+        let frame: CGFloat = 20
+        let leds: CGFloat = max(width - frame, 0) * CGFloat(Badge.height) / CGFloat(Badge.width)
+        return leds + frame + BadgeHousing.lowerEdge + DrawerMetrics.tabHeight
+    }
+
+    /// The most height the open layer drawer may take in a column of this size, so that all other rows stay.
+    func trayRoom(height: CGFloat, width: CGFloat) -> CGFloat {
+        let rows: CGFloat = waveHeight + knobRowHeight + lampHeight + presetHeight + PanelMetrics.statusHeight
+        let taken: CGFloat = PanelMetrics.badgeHeight(width: width) + rows + 6 * spacing + top + bottom
+        return PanelMetrics.trayRoom(left: height - taken)
+    }
+
+    /// The same where only the display shares the height that is left. There is always room for one row.
+    static func trayRoom(left: CGFloat) -> CGFloat {
+        max(left - lowestDisplay, DrawerMetrics.trayHeight(layers: 1, isAdding: false))
     }
 }
 
@@ -95,64 +122,45 @@ struct InstrumentScreen: View {
     }
 }
 
-/// The instrument on a phone, from the top down: badge, display, controls, status line and bottom row.
-/// The rows are the same for every kind of layer; what each row holds follows the kind.
+/// The instrument on a phone, from the top down: badge, display, controls and status line.
+/// What each row holds follows the kind of layer.
 struct InstrumentColumn: View {
     let model: LabModel
     let state: PanelState
     let content: InstrumentContent
 
+    private static let side: CGFloat = 10
+
     var body: some View {
         GeometryReader { proxy in
-            column(height: proxy.size.height)
+            column(size: proxy.size)
         }
         .background(Panel.background.ignoresSafeArea())
     }
 
-    private func column(height: CGFloat) -> some View {
-        let metrics: PanelMetrics = PanelMetrics.fitting(height: height)
-        let typing: Bool = content == .design && state.typing(in: model)
+    private func column(size: CGSize) -> some View {
+        let metrics: PanelMetrics = PanelMetrics.fitting(height: size.height)
+        let trayRoom: CGFloat = metrics.trayRoom(height: size.height, width: size.width - 2 * InstrumentColumn.side)
         return VStack(spacing: metrics.spacing) {
-            InstrumentBadge(model: model, content: content)
-            InstrumentGlass(model: model, state: state, content: content,
-                            minHeight: PanelMetrics.lowestDisplay(height: height))
+            InstrumentBadge(model: model, state: state, content: content, trayRoom: trayRoom)
+                .zIndex(1)
+            InstrumentGlass(model: model, state: state, content: content)
             InstrumentControls(model: model, state: state, metrics: metrics, content: content)
             StatusLine(model: model)
-            if !typing {
-                InstrumentBottomRow(model: model, content: content)
-                    .frame(height: metrics.bottomHeight)
-            }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, InstrumentColumn.side)
         .padding(.top, metrics.top)
         .padding(.bottom, metrics.bottom)
     }
 }
 
-/// The bottom row of the column: the layers of the design and the one key that sends. Live has the send key alone.
-struct InstrumentBottomRow: View {
-    let model: LabModel
-    let content: InstrumentContent
-
-    var body: some View {
-        switch content {
-        case .design:
-            HStack(spacing: Panel.keySpacing) {
-                LayerStrip(model: model)
-                SendKey(model: model)
-                    .frame(minWidth: 110)
-            }
-        case .live:
-            SendKey(model: model)
-        }
-    }
-}
-
-/// The badge at the top of the panel, playing at the badge's own speed.
+/// The badge at the top of the panel, playing at the badge's own speed. For a design it carries the layer drawer.
 struct InstrumentBadge: View {
     let model: LabModel
+    let state: PanelState
     let content: InstrumentContent
-    @Environment(\.scenePhase) private var scenePhase
+    /// The most height the open drawer may take.
+    let trayRoom: CGFloat
 
     var body: some View {
         // The badge keeps its own height for the width it gets; the display below takes what is left.
@@ -166,26 +174,24 @@ struct InstrumentBadge: View {
     private var badge: some View {
         switch content {
         case .design:
-            LEDPreview(model: model, isActive: scenePhase == .active)
+            BadgeWithDrawer(model: model, trayRoom: trayRoom, showsDrawer: !state.typing(in: model))
         case .live:
             LiveBadge(model: model)
         }
     }
 }
 
-/// The display. It takes all the height that the fixed rows leave, between `minHeight` and `maxHeight`.
+/// The display. It takes all the height that the fixed rows leave, up to `maxHeight`.
 struct InstrumentGlass: View {
     let model: LabModel
     let state: PanelState
     let content: InstrumentContent
-    var minHeight: CGFloat = 150
     /// On a wide screen the display stops growing here, so that the curve is not stretched tall.
     var maxHeight: CGFloat = .infinity
 
     var body: some View {
-        // With the keyboard up the display may get low: the text line is what has to stay.
-        let typing: Bool = content == .design && state.typing(in: model)
-        let lowest: CGFloat = typing ? 64 : minHeight
+        // Low enough that a long message in the status line fits as well while the drawer is open.
+        let lowest: CGFloat = 40
         let highest: CGFloat = max(maxHeight, lowest)
         display
             .frame(maxWidth: .infinity, minHeight: lowest, maxHeight: highest)
@@ -208,7 +214,7 @@ struct InstrumentGlass: View {
     }
 }
 
-/// The rows of controls between the display and the bottom row.
+/// The rows of controls below the display.
 struct InstrumentControls: View {
     let model: LabModel
     let state: PanelState
@@ -245,7 +251,7 @@ struct InstrumentControls: View {
     }
 }
 
-/// On a wide screen, the left side: badge, display, and the send key with its status line, from the top down.
+/// On a wide screen, the left side: badge, display and status line, from the top down.
 struct InstrumentSidePane: View {
     let model: LabModel
     let state: PanelState
@@ -253,34 +259,34 @@ struct InstrumentSidePane: View {
 
     /// The space around the column. `InstrumentControlsPane` starts at the same height.
     static let topPadding: CGFloat = 6
+    static let bottomPadding: CGFloat = 8
     static let sidePadding: CGFloat = 10
 
     var body: some View {
         GeometryReader { proxy in
-            column(width: proxy.size.width)
+            column(size: proxy.size)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .background(Panel.background.ignoresSafeArea())
     }
 
-    private func column(width: CGFloat) -> some View {
+    private func column(size: CGSize) -> some View {
         // The display has the field on top, about a quarter of its width high. The curve below it gets
         // no more height than it is wide, so the wave keeps its shape on a tall screen.
-        let inner: CGFloat = max(width - 2 * InstrumentSidePane.sidePadding, 0)
+        let inner: CGFloat = max(size.width - 2 * InstrumentSidePane.sidePadding, 0)
         let highest: CGFloat = inner * 1.25
-        let typing: Bool = content == .design && state.typing(in: model)
+        let fixed: CGFloat = PanelMetrics.badgeHeight(width: inner) + PanelMetrics.statusHeight + 2 * Panel.spacing
+        let padding: CGFloat = InstrumentSidePane.topPadding + InstrumentSidePane.bottomPadding
+        let trayRoom: CGFloat = PanelMetrics.trayRoom(left: size.height - fixed - padding)
         return VStack(spacing: Panel.spacing) {
-            InstrumentBadge(model: model, content: content)
-            InstrumentGlass(model: model, state: state, content: content, minHeight: 100, maxHeight: highest)
+            InstrumentBadge(model: model, state: state, content: content, trayRoom: trayRoom)
+                .zIndex(1)
+            InstrumentGlass(model: model, state: state, content: content, maxHeight: highest)
             StatusLine(model: model)
-            if !typing {
-                SendKey(model: model)
-                    .frame(height: 50)
-            }
         }
         .padding(.horizontal, InstrumentSidePane.sidePadding)
         .padding(.top, InstrumentSidePane.topPadding)
-        .padding(.bottom, 8)
+        .padding(.bottom, InstrumentSidePane.bottomPadding)
     }
 }
 
@@ -312,7 +318,7 @@ struct InstrumentControlsPane: View {
         if size.height >= InstrumentControlsPane.roomyHeight && !typing && content == .design {
             let tab: BrowserTab = BrowserTab(kind: model.design.kind)
             VStack(spacing: 0) {
-                column(roomyMetrics(width: size.width), bottomHeight: 48)
+                column(roomyMetrics(width: size.width))
                 PanelLine()
                 BrowserList(model: model, tab: tab, isActive: scenePhase == .active, moves: !reduceMotion)
                     .id(tab)
@@ -320,9 +326,9 @@ struct InstrumentControlsPane: View {
             .frame(maxWidth: InstrumentControlsPane.maxWidth + 2 * InstrumentSidePane.sidePadding)
         } else {
             ViewThatFits(in: .vertical) {
-                column(lowMetrics, bottomHeight: 44)
+                column(lowMetrics)
                 ScrollView(.vertical) {
-                    column(lowMetrics, bottomHeight: 44)
+                    column(lowMetrics)
                 }
             }
         }
@@ -346,19 +352,11 @@ struct InstrumentControlsPane: View {
         return metrics
     }
 
-    /// The controls, and below them the layers. The send key is in the other pane.
-    private func column(_ metrics: PanelMetrics, bottomHeight: CGFloat) -> some View {
-        let showsLayers: Bool = content == .design && !state.typing(in: model)
-        return VStack(spacing: metrics.spacing) {
-            InstrumentControls(model: model, state: state, metrics: metrics, content: content)
-            if showsLayers {
-                LayerStrip(model: model, fills: true)
-                    .frame(height: bottomHeight)
-            }
-        }
-        .frame(maxWidth: InstrumentControlsPane.maxWidth)
-        .padding(.horizontal, InstrumentSidePane.sidePadding)
-        .padding(.top, InstrumentSidePane.topPadding)
-        .padding(.bottom, 8)
+    private func column(_ metrics: PanelMetrics) -> some View {
+        InstrumentControls(model: model, state: state, metrics: metrics, content: content)
+            .frame(maxWidth: InstrumentControlsPane.maxWidth)
+            .padding(.horizontal, InstrumentSidePane.sidePadding)
+            .padding(.top, InstrumentSidePane.topPadding)
+            .padding(.bottom, 8)
     }
 }

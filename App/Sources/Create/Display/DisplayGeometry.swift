@@ -20,10 +20,12 @@ struct DisplayLayout: Equatable {
         let height: CGFloat = max(size.height, 0)
         let fieldWidth: CGFloat = max(width - 2 * Self.fieldInset, 0)
         // 4:1 when there is room, a strip in a short display.
-        let fieldHeight: CGFloat = max(28, min(fieldWidth / 4, height * 0.22))
+        // A low display leaves it out: the curve is what a finger works on, and the badge above shows the picture.
+        let showsField: Bool = height >= 120
+        let fieldHeight: CGFloat = showsField ? max(28, min(fieldWidth / 4, height * 0.22)) : 0
         let fieldTop: CGFloat = 8
         field = CGRect(x: Self.fieldInset, y: fieldTop, width: fieldWidth, height: fieldHeight)
-        let plotTop: CGFloat = fieldTop + fieldHeight + 8
+        let plotTop: CGFloat = showsField ? fieldTop + fieldHeight + 8 : Self.inset
         let plotWidth: CGFloat = max(width - 2 * Self.inset, 0)
         let plotHeight: CGFloat = max(height - plotTop - Self.inset, 0)
         plot = CGRect(x: Self.inset, y: plotTop, width: plotWidth, height: plotHeight)

@@ -14,6 +14,9 @@ enum SolidKind {
             let name: String = design.o.n.isEmpty ? design.o.solid.name : design.o.n
             return name + " *"
         },
+        layerName: { design in
+            design.o.n.isEmpty ? design.o.solid.name : design.o.n
+        },
         display: { model, _, readout in
             AnyView(TurnDisplay(model: model, readout: readout))
         },

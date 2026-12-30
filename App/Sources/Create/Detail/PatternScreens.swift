@@ -1,366 +1,265 @@
 import SwiftUI
 
-/// The details of a pattern: its functions, how their result becomes LEDs, and how it moves.
+/// The details of a pattern: its chain of functions, how their result becomes LEDs, and how it moves.
 struct PatternDetailsScreen: View {
     let model: LabModel
 
     var body: some View {
         let d = model.design
-        Form {
-            functions(d)
-            PanelSection {
-                SummaryLink(title: "LED Output", summary: Editing.outputSummary(d.g), route: .output)
-                SummaryLink(title: "Signal Scope", summary: "Row \(d.g.row)", route: .scope)
-                SummaryLink(title: "Space", summary: Editing.spaceSummary(d.g), route: .space)
-                SummaryLink(title: "Time", summary: Editing.timeSummary(d), route: .time)
+        PanelScroll {
+            FunctionChain(model: model)
+            PanelBoard {
+                BoardLink(title: "LED Output", detail: Editing.outputSummary(d.g), symbol: "circle.grid.3x3.fill", route: .output)
+                BoardLink(title: "Signal Scope", detail: "Row \(d.g.row)", symbol: "waveform.path.ecg", route: .scope)
+                BoardLink(title: "Space", detail: Editing.spaceSummary(d.g), symbol: "move.3d", route: .space)
+                BoardLink(title: "Time", detail: Editing.timeSummary(d), symbol: "timer", route: .time)
             }
-            if d.g.still == 0 {
-                PanelSection {
-                    movement(d.g)
-                }
-            }
-            MakeSection(model: model)
-            PanelSection {
-                Button("Small Random Change") { model.vary() }
-                    .disabled(model.isThinking)
-                NavigationLink("Formula Reference", value: Route.reference)
-            }
+            MakeKeys(model: model)
         }
-        .panelForm()
         .panelScreen("Details")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                EditButton()
-            }
-        }
         .editorChrome(model)
     }
-
-    private func functions(_ d: Design) -> some View {
-        PanelSection("Functions", note: "Each function gives a value for every place and moment. They are combined from first to last.") {
-            ForEach(Array(d.ls.indices), id: \.self) { i in
-                NavigationLink(value: Route.function(i)) {
-                    LabeledContent {
-                        Text(Editing.layerSummary(d, i))
-                    } label: {
-                        Text("\(i + 1). \(d.ls[i].function.name)")
-                            .foregroundStyle(d.ls[i].on ? Color.primary : Color.secondary)
-                    }
-                }
-            }
-            .onDelete { offsets in
-                model.edit(named: "Remove Function") { $0.ls.remove(atOffsets: offsets) }
-            }
-            .onMove { source, destination in
-                model.edit(named: "Move Function") { $0.ls.move(fromOffsets: source, toOffset: destination) }
-            }
-            .deleteDisabled(d.ls.count <= 1)
-            Button("Add Function") {
-                let used = d.ls.map { $0.f }
-                let key = ["noise", "wave", "rings", "rays"].first { !used.contains($0) } ?? "custom"
-                model.edit(named: "Add Function") { $0.ls.append(Layer(key, op: 0, amt: 0.6)) }
-                model.path.append(.function(d.ls.count))
-            }
-            .disabled(d.ls.count >= 6)
-        }
-    }
-
-    private func movement(_ g: PatternSettings) -> some View {
-        Picker("Movement", selection: Binding(get: { g.mv }, set: { v in
-            model.edit(named: "Change Movement") { $0.g.mv = v }
-        })) {
-            Text("Backward").tag(-1)
-            Text("Forward").tag(1)
-            Text("Double").tag(2)
-            if ![-1, 1, 2].contains(g.mv) {
-                Text(g.mv == 0 ? "Frozen" : "\(g.mv) repeats").tag(g.mv)
-            }
-        }
-    }
 }
 
-/// One function of a pattern: which one, its four sliders, how it joins the functions before it, and its formula.
-struct FunctionScreen: View {
-    let model: LabModel
-    let index: Int
-    @State private var formula: String
-    @State private var problem: String?
-    @FocusState private var formulaFocused: Bool
-
-    init(model: LabModel, index: Int) {
-        self.model = model
-        self.index = index
-        _formula = State(initialValue: index < model.design.ls.count ? model.design.ls[index].src : "")
-    }
-
-    var body: some View {
-        Group {
-            if index < model.design.ls.count {
-                form(model.design.ls[index])
-            } else {
-                ContentUnavailableView("This Function Is Gone", systemImage: "function",
-                                       description: Text("It was removed. Go back to see the functions that are left."))
-            }
-        }
-        .panelScreen(title)
-        .editorChrome(model, showsSendBar: !formulaFocused)
-    }
-
-    private var title: String {
-        guard index < model.design.ls.count else { return "Function" }
-        return "Function \(index + 1): \(model.design.ls[index].function.name)"
-    }
-
-    private func set(_ name: String, _ change: @escaping (inout Layer) -> Void) {
-        model.edit(named: name) { d in
-            if index < d.ls.count { change(&d.ls[index]) }
-        }
-    }
-
-    /// True if this function starts the chain, so that its way of combining has nothing to combine with.
-    private func startsChain(_ layers: [Layer]) -> Bool {
-        guard layers[index].op != Layer.bend else { return false }
-        return !layers[..<index].contains { $0.op != Layer.bend }
-    }
-
-    @ViewBuilder
-    private func form(_ layer: Layer) -> some View {
-        let function = layer.function
-        let layers = model.design.ls
-        Form {
-            PanelSection {
-                Picker("Function", selection: Binding(get: { layer.f }, set: { key in
-                    set("Change Function") { layer in
-                        var next = Layer(key, op: layer.op, amt: layer.amt)
-                        next.on = layer.on
-                        layer = next
-                    }
-                })) {
-                    ForEach(LayerFunction.all, id: \.key) { f in
-                        Text(f.name).tag(f.key)
-                    }
-                }
-                ForEach(0..<4, id: \.self) { j in
-                    let p = function.sliders[j]
-                    if p.name != "Not used" && j < layer.v.count {
-                        let letter = Formula.variables[7 + j]
-                        ValueSlider(model, p, id: "l.\(index).v.\(j)",
-                                    title: layer.f == "custom" ? "Slider \(p.name)" : "\(p.name) (\(letter))",
-                                    value: layer.v[j], text: ValueText.plain(layer.v[j])) { d, v in
-                            if index < d.ls.count && j < d.ls[index].v.count { d.ls[index].v[j] = v }
-                        }
-                    }
-                }
-            }
-
-            Section {
-                Picker("Combine By", selection: Binding(get: { layer.op }, set: { op in
-                    set("Change Combining") { $0.op = op }
-                })) {
-                    ForEach(Layer.operations.indices, id: \.self) { i in
-                        Text(i == Layer.bend ? "Bend the next functions" : Layer.operations[i]).tag(i)
-                    }
-                }
-                ValueSlider(model, Control(key: "amt", name: layer.op == Layer.bend ? "Bend Strength" : "Function Strength",
-                                           low: -2, high: 2, step: 0.05, start: 1),
-                            id: "l.\(index).amt", value: layer.amt, text: ValueText.plain(layer.amt)) { d, v in
-                    if index < d.ls.count { d.ls[index].amt = v }
-                }
-                Toggle("Function On", isOn: Binding(get: { layer.on }, set: { on in
-                    set(on ? "Turn Function On" : "Turn Function Off") { $0.on = on }
-                }))
-            } footer: {
-                if startsChain(layers) && layers.count > 1 && index < layers.count - 1 {
-                    Text("This function starts the chain, so only “Bend the next functions” changes anything here.")
-                }
-            }
-            .panelRow()
-
-            Section {
-                TextField("Formula", text: $formula, axis: .vertical)
-                    .font(.body.monospaced())
-                    .lineLimit(2...8)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.asciiCapable)
-                    .focused($formulaFocused)
-                    .accessibilityLabel("Formula of function \(index + 1)")
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") { formulaFocused = false }
-                        }
-                    }
-                if formula != function.source {
-                    Button("Use the Formula of \(function.name)") {
-                        formula = function.source
-                    }
-                }
-                NavigationLink("Formula Reference", value: Route.reference)
-            } header: {
-                PanelFormHeader(title: "Formula")
-            } footer: {
-                if let problem = problem {
-                    Label(problem + " The last working formula stays in use.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                } else {
-                    Text("Values above the level light an LED. The sliders above are a, b, c and d.")
-                }
-            }
-            .panelRow()
-
-            PanelSection {
-                Button("Remove Function", role: .destructive) {
-                    model.edit(named: "Remove Function") { d in
-                        if index < d.ls.count && d.ls.count > 1 { d.ls.remove(at: index) }
-                    }
-                    if !model.path.isEmpty { model.path.removeLast() }
-                }
-                .disabled(layers.count <= 1)
-            }
-        }
-        .panelForm()
-        .onChange(of: layer.src) { _, source in
-            // Undo, or another function, changed the formula from outside.
-            if source != formula { formula = source }
-        }
-        .onChange(of: formula) { _, text in
-            if let found = Formula.problem(in: text) {
-                problem = found
-            } else {
-                problem = nil
-                if text != layer.src {
-                    model.edit("l.\(index).src", named: "Change Formula") { d in
-                        if index < d.ls.count { d.ls[index].src = text }
-                    }
-                }
-            }
-        }
-    }
-}
-
+/// How the signal becomes LEDs: four keys that show the pattern each way, and the knobs that way has.
 struct OutputScreen: View {
     let model: LabModel
 
     var body: some View {
         let g = model.design.g
-        Form {
-            PanelSection("Light an LED When") {
-                Picker("Light an LED When", selection: Binding(get: { g.mode }, set: { v in
-                    model.edit(named: "Change LED Output") { $0.g.mode = v }
-                })) {
-                    ForEach(PatternSettings.modes.indices, id: \.self) { i in
-                        Text(PatternSettings.modes[i]).tag(i)
-                    }
+        PanelScroll {
+            PanelGroup("Light an LED When") {
+                VStack(spacing: Panel.keySpacing) {
+                    modeKeys(0..<2)
+                    modeKeys(2..<4)
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
-            PanelSection {
-                PatternSliders(model: model, controls: PatternSettings.output.filter { control in
+            PanelGroup {
+                PatternKnobs(model: model, controls: PatternSettings.output.filter { control in
                     (control.key != "w" || g.usesBandWidth) && (control.key != "k" || g.mode == 2)
-                })
+                }, size: 72)
             }
         }
-        .panelForm()
         .panelScreen("LED Output")
         .editorChrome(model)
     }
+
+    private func modeKeys(_ range: Range<Int>) -> some View {
+        HStack(spacing: Panel.keySpacing) {
+            ForEach(Array(range), id: \.self) { mode in
+                modeKey(mode)
+            }
+        }
+    }
+
+    private func modeKey(_ mode: Int) -> some View {
+        let titles: [String] = ["ABOVE LEVEL", "OUTLINE", "BANDS", "DITHERED"]
+        var shown: Design = model.design
+        shown.g.mode = mode
+        return PictureKey(title: titles[mode], name: PatternSettings.modes[mode],
+                          frame: Thumbnails.picture(of: shown), isLit: model.design.g.mode == mode) {
+            model.edit(named: "Change LED Output") { $0.g.mode = mode }
+        }
+    }
 }
 
+/// Where the pattern sits on the badge, and how large and how far turned it is.
 struct SpaceScreen: View {
     let model: LabModel
 
     var body: some View {
-        Form {
-            PanelSection {
-                PatternSliders(model: model, controls: PatternSettings.space)
+        let g = model.design.g
+        let isCentred: Bool = g.px == 0 && g.py == 0
+        PanelScroll {
+            PanelGroup {
+                PatternKnobs(model: model, controls: Array(PatternSettings.space[0..<3]), size: 84)
+                    .padding(.vertical, 6)
+            }
+            PanelGroup("Position") {
+                PositionPad(x: g.px, y: g.py,
+                            reachX: PatternSettings.space[3].high, reachY: PatternSettings.space[4].high,
+                            step: PatternSettings.space[3].step,
+                            onEditing: { active in model.gesture("g.position", active: active) },
+                            onChange: { x, y in move("g.position", x, y) })
+            } accessory: {
+                PanelActionKey(title: "CENTER", name: "Move to the Center", size: 10) {
+                    move(nil, 0, 0)
+                }
+                .frame(width: 72, height: 34)
+                .disabled(isCentred)
             }
         }
-        .panelForm()
         .panelScreen("Space")
         .editorChrome(model)
+    }
+
+    private func move(_ key: String?, _ x: Double, _ y: Double) {
+        model.edit(key, named: "Change Position") { d in
+            d.g.px = x
+            d.g.py = y
+        }
     }
 }
 
 /// Frames, badge speed and repeats, or the moment of a still image. For patterns and 3D.
 struct TimeScreen: View {
     let model: LabModel
+    @Environment(\.ledTint) private var tint
 
     var body: some View {
         let d = model.design
+        PanelScroll {
+            if d.isStill {
+                PanelGroup("Still Image") {
+                    PanelFader(model, PatternSettings.moment, id: "t.at", value: d.moment,
+                               text: ValueText.plain(d.moment)) { $0.moment = $1 }
+                }
+            } else {
+                loopGlass(d)
+                length(d)
+                if !d.isSolid {
+                    direction(d.g)
+                }
+            }
+        }
+        .panelScreen("Time")
+        .editorChrome(model)
+    }
+
+    /// How long one loop takes, large on the glass.
+    private func loopGlass(_ d: Design) -> some View {
+        ModeGlass {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(d.loopText)
+                    .font(Panel.mono(38))
+                    .foregroundStyle(Panel.lit(tint))
+                Text("SECONDS A LOOP")
+                    .font(Panel.mono(10))
+                    .foregroundStyle(tint.color(0.75, white: 0.2))
+                Spacer(minLength: 0)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(height: 76)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("One loop takes \(d.loopText) seconds on the badge"))
+    }
+
+    private func length(_ d: Design) -> some View {
         // How many frames fit follows from the badge: 40 with the original firmware, far more with the lean one,
         // and a third of that when every LED has its own level of brightness.
         let isLean: Bool = model.firmware == .lean
         let limit: Int = isLean ? LeanBadge.maxFrames(shaded: d.isShaded) : Badge.maxFrames
         let frames = Control(key: "N", name: "Frames", low: 4, high: Double(limit), step: 1, start: 40)
-        Form {
-            Section {
-                if d.isStill {
-                    ValueSlider(model, PatternSettings.moment, id: "t.at", value: d.moment, text: ValueText.plain(d.moment)) { $0.moment = $1 }
-                } else {
-                    ValueSlider(model, frames, id: "t.N", value: Double(d.frameCount), text: "\(d.frameCount)") { $0.frameCount = Int($1) }
-                    ValueSlider(model, PatternSettings.badgeSpeed, id: "t.speed", value: Double(d.speed),
-                                text: "\(d.speed)", spoken: "\(d.speed) of 8, \(d.loopText) seconds per loop") { $0.speed = Int($1) }
+        let shades: String = d.isShaded ? " with shades" : ""
+        let note: String = isLean
+            ? "Your badge takes up to \(limit) frames\(shades). More frames make the loop slower and smoother." : ""
+        return PanelGroup(note: note) {
+            VStack(spacing: 14) {
+                PanelFader(model, frames, id: "t.N", value: Double(d.frameCount), text: "\(d.frameCount)") { $0.frameCount = Int($1) }
+                HStack(alignment: .top, spacing: 0) {
+                    DesignKnob(model: model, control: PatternSettings.badgeSpeed, id: "t.speed", title: "SPEED",
+                               value: Double(d.speed), text: "\(d.speed)",
+                               spoken: "\(d.speed) of 8, \(d.loopText) seconds per loop", size: 84) { $0.speed = Int($1) }
                     if !d.isSolid {
-                        ValueSlider(model, PatternSettings.repeats, id: "g.mv", value: Double(d.g.mv), text: "\(d.g.mv)") { $0.g.mv = Int($1) }
+                        DesignKnob(model: model, control: PatternSettings.repeats, id: "g.mv", title: "REPEATS",
+                                   value: Double(d.g.mv), text: "\(d.g.mv)", size: 84) { $0.g.mv = Int($1) }
                     }
                 }
-            } footer: {
-                if !d.isStill && isLean {
-                    Text("One loop takes \(d.loopText) seconds on the badge. The preview plays at the same speed. Your badge takes up to \(limit) frames\(d.isShaded ? " with shades" : ""): more frames make the same loop slower and smoother.")
-                } else if !d.isStill {
-                    Text("One loop takes \(d.loopText) seconds on the badge. The preview plays at the same speed.")
-                }
             }
-            .panelRow()
         }
-        .panelForm()
-        .panelScreen("Time")
-        .editorChrome(model)
+    }
+
+    private static let directions: [ChoiceOption<Int>] = [
+        ChoiceOption(value: -1, title: "BACKWARD", name: "Backward", symbol: "backward.fill"),
+        ChoiceOption(value: 1, title: "FORWARD", name: "Forward", symbol: "play.fill"),
+        ChoiceOption(value: 2, title: "DOUBLE", name: "Double", symbol: "forward.fill")
+    ]
+
+    /// The common numbers of repeats by name. None is lit for the others.
+    private func direction(_ g: PatternSettings) -> some View {
+        PanelGroup("Movement") {
+            ChoiceKeys(options: TimeScreen.directions, selected: g.mv, size: 10) { value in
+                model.edit(named: "Change Movement") { $0.g.mv = value }
+            }
+            .frame(height: 46)
+        }
     }
 }
 
 /// What can be written in a formula.
 struct ReferenceScreen: View {
+    @Environment(\.ledTint) private var tint
+
     private let variables: [(String, String)] = [
-        ("x, y", "Position from the centre: x from -21.5 to 21.5, y from -5 to 5"),
+        ("x, y", "Position from the center: x from -21.5 to 21.5, y from -5 to 5"),
         ("u, v", "The same, scaled to -1 to 1"),
-        ("r, th", "Distance and angle from the centre"),
+        ("r, th", "Distance and angle from the center"),
         ("t", "Time, 0 to 1 over the loop. Use tau*t with whole multiples for a clean loop"),
-        ("a, b, c, d", "The four sliders of the function"),
+        ("a b c d", "The four faders of the function"),
         ("pi, tau", "3.14159 and 6.28318")
     ]
 
+    private let special: [(String, String)] = [
+        ("noise(x, y, z, p)", "Repeats every p steps of z"),
+        ("cells(x, y, t)", "Distance to the nearest drifting point"),
+        ("rnd(x, y, z)", "A fixed random number for each whole position"),
+        ("wav(p)", "The wave drawn on the main screen. It repeats every 1 of p and swings between -1 and 1")
+    ]
+
     var body: some View {
-        List {
-            PanelSection {
-                Text("Write any expression. Values above the level light an LED, and most functions swing between -1 and 1.")
-            }
-            PanelSection("Variables") {
-                ForEach(variables, id: \.0) { item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.0).font(.body.monospaced())
-                        Text(item.1).font(.subheadline).foregroundStyle(.secondary)
+        PanelScroll {
+            PanelNote(text: "Write any expression. Values above the level light an LED, and most functions swing between -1 and 1.")
+            PanelGroup("Variables") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(variables, id: \.0) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            code(item.0)
+                                .frame(width: 70, alignment: .leading)
+                            explanation(item.1)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                    .accessibilityElement(children: .combine)
                 }
             }
-            PanelSection("Operators") {
-                Text("+ - * / % ^ < > <= >= == != && || ! ?:")
-                    .font(.body.monospaced())
+            PanelGroup("Operators") {
+                code("+ - * / % ^\n< > <= >= == !=\n&& || ! ?:")
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            PanelSection("Functions") {
-                Text(FormulaFunctions.names.joined(separator: ", "))
-                    .font(.body.monospaced())
-                Text("noise(x, y, z, p) repeats every p steps of z.")
-                Text("cells(x, y, t) is the distance to the nearest drifting point.")
-                Text("rnd(x, y, z) is a fixed random number for each whole position.")
-                Text("wav(p) is the wave drawn on the main screen. It repeats every 1 of p and swings between -1 and 1.")
+            PanelGroup("Functions") {
+                VStack(alignment: .leading, spacing: 12) {
+                    code(FormulaFunctions.names.joined(separator: "  "))
+                    ForEach(special, id: \.0) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            code(item.0)
+                            explanation(item.1)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .panelForm()
         .panelScreen("Formula Reference")
         .textSelection(.enabled)
+    }
+
+    private func code(_ text: String) -> some View {
+        Text(text)
+            .font(Panel.mono(13))
+            .foregroundStyle(Panel.lit(tint))
+            .lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func explanation(_ text: String) -> some View {
+        Text(text)
+            .font(Panel.text(12, weight: .regular))
+            .foregroundStyle(Panel.label)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

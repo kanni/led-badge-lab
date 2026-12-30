@@ -38,19 +38,3 @@ struct DetailsScreen: View {
         }
     }
 }
-
-/// Animation or still image, and swapping light and dark. The same for patterns and 3D.
-struct MakeSection: View {
-    let model: LabModel
-
-    var body: some View {
-        PanelSection(note: model.design.isStill ? "The badge shows one picture. Choose its moment under Time." : "") {
-            Toggle("Still Image", isOn: Binding(get: { model.design.isStill }, set: { v in
-                model.edit(named: "Change Still Image") { $0.isStill = v }
-            }))
-            Toggle("Swap Light and Dark", isOn: Binding(get: { model.design.isInverted }, set: { v in
-                model.edit(named: "Swap Light and Dark") { $0.isInverted = v }
-            }))
-        }
-    }
-}

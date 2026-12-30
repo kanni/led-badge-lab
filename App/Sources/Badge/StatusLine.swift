@@ -9,12 +9,19 @@ private struct StatusContent {
     var lines = 1
 }
 
-/// One line above the bottom row: how sending is going, a confirmation, a warning about the design, or its facts.
+/// One line at the bottom of a screen: how sending is going, a confirmation, a warning about the design, or its facts.
 /// On the Live tab it says what the badge follows.
 struct StatusLine: View {
     let model: LabModel
     /// The reminder about the badge's button, until something has been sent once.
     var showsHint = true
+    /// The key that plays and pauses the preview.
+    var showsPlayKey = true
+
+    /// True while there is more to say than facts about the design: sending, how it ended, or a confirmation.
+    static func hasNews(_ model: LabModel) -> Bool {
+        model.send.phase != .idle || !model.notice.isEmpty
+    }
 
     private var content: StatusContent {
         let send: SendController = model.send
@@ -25,15 +32,20 @@ struct StatusLine: View {
             let rate: Int = send.liveRate
             let pace: String = rate == 1 ? "1 frame a second" : "\(rate) frames a second"
             return StatusContent(symbol: "dot.radiowaves.left.and.right", text: "Live on the badge · " + pace, isStrong: true)
+        case .done, .failed, .idle:
+            break
+        }
+        // A notice is the newest thing to say and goes away by itself, so it comes before an outcome.
+        if !model.notice.isEmpty {
+            return StatusContent(symbol: model.noticeIsRefusal ? "info.circle" : "checkmark", text: model.notice, isStrong: true, lines: 2)
+        }
+        switch send.phase {
         case .done:
             return StatusContent(symbol: "checkmark.circle.fill", text: send.message, isStrong: true, lines: 2)
         case .failed:
             return StatusContent(symbol: "exclamationmark.triangle.fill", text: send.message, isStrong: true, lines: 4)
-        case .idle:
+        case .idle, .working, .live:
             break
-        }
-        if !model.notice.isEmpty {
-            return StatusContent(symbol: "checkmark", text: model.notice, isStrong: true, lines: 2)
         }
         if model.isLive {
             if let problem = model.live.problem {
@@ -93,7 +105,7 @@ struct StatusLine: View {
     @ViewBuilder
     private var playKey: some View {
         // All layers play in one loop, so one key holds them all.
-        if !model.art.isStill && !model.isLive {
+        if showsPlayKey && !model.art.isStill && !model.isLive {
             Button {
                 model.setPlaying(!model.isPlaying)
             } label: {

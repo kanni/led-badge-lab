@@ -63,28 +63,3 @@ struct PanelLine: View {
             .accessibilityHidden(true)
     }
 }
-
-/// A screen with a title bar in the look of the panel: the system's bar with its back button,
-/// on the dark panel in light and dark mode alike.
-private struct PanelScreenLook: ViewModifier {
-    let title: String
-
-    func body(content: Content) -> some View {
-        content
-            .background(Panel.background.ignoresSafeArea())
-            .navigationTitle(title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Panel.background, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
-            #endif
-            .environment(\.colorScheme, .dark)
-    }
-}
-
-extension View {
-    /// Gives a screen inside a navigation stack the panel's background and a title bar.
-    func panelScreen(_ title: String) -> some View {
-        modifier(PanelScreenLook(title: title))
-    }
-}

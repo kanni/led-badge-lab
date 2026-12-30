@@ -13,6 +13,9 @@ enum PatternKind {
         ownName: { design in
             design.name.isEmpty ? "My pattern" : design.name + " *"
         },
+        layerName: { design in
+            design.name.isEmpty ? "Pattern" : design.name
+        },
         display: { model, _, readout in
             AnyView(InstrumentDisplay(model: model, readout: readout))
         },

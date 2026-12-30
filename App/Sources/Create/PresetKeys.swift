@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The preset strip of the layer being edited: step through the presets of its kind, see the name,
-/// and the keys for a random design and for the screens with every setting.
+/// and the keys for a random design, for Undo, and for the screens with every setting.
 struct PresetKeys: View {
     let model: LabModel
     /// The place in the list that was chosen last, to step on from after the design has been changed.
@@ -24,21 +24,23 @@ struct PresetKeys: View {
             PanelActionKey(title: "", name: "Previous Preset", symbol: "arrowtriangle.left.fill") {
                 step(-1, from: index)
             }
-            .frame(width: 36)
+            .frame(width: 32)
             nameDisplay(index, in: list)
             PanelActionKey(title: "", name: "Next Preset", symbol: "arrowtriangle.right.fill") {
                 step(1, from: index)
             }
-            .frame(width: 36)
+            .frame(width: 32)
             PanelActionKey(title: "RANDOM", name: "Random Design", size: 8.5) {
                 model.surprise()
             }
-            .frame(width: 54)
+            .frame(width: 52)
             .disabled(model.isThinking)
+            UndoKey(model: model)
+                .frame(width: 44)
             PanelActionKey(title: "EDIT", name: "Edit in Detail", size: 8.5, hint: "Shows every setting of this layer") {
                 model.path.append(Route.adjust)
             }
-            .frame(width: 46)
+            .frame(width: 44)
         }
         .onChange(of: index) { _, found in
             if let found = found { lastIndex = found }
@@ -98,5 +100,57 @@ struct PresetKeys: View {
         .accessibilityShowsLargeContentViewer {
             Text(name)
         }
+    }
+}
+
+/// Takes the last change back. Holding it brings back what was taken back; an arrow shows when there is such a change.
+/// Not a plain button, because those can not be held.
+struct UndoKey: View {
+    let model: LabModel
+    @State private var isPressed = false
+    @State private var redoCount = 0
+
+    var body: some View {
+        let canUndo: Bool = model.canUndo
+        let canRedo: Bool = model.canRedo
+        VStack(spacing: 3) {
+            Text("UNDO")
+                .font(Panel.text(8.5))
+                .lineLimit(1)
+            if canRedo {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 8, weight: .bold))
+                    .transition(.opacity)
+            }
+        }
+        .foregroundStyle(Panel.label)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { PanelKeyFace(isPressed: isPressed) }
+        .opacity(canUndo || canRedo ? 1 : 0.38)
+        .contentShape(Rectangle())
+        .onTapGesture { model.undo() }
+        .onLongPressGesture(minimumDuration: 0.45) {
+            guard model.canRedo else { return }
+            model.redo()
+            redoCount += 1
+        } onPressingChanged: { pressing in
+            isPressed = pressing
+        }
+        .allowsHitTesting(canUndo || canRedo)
+        .sensoryFeedback(.impact, trigger: redoCount)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Undo"))
+        .accessibilityHint(Text(canRedo ? "Hold for Redo" : ""))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { model.undo() }
+        .accessibilityActions {
+            if canRedo {
+                Button("Redo") { model.redo() }
+            }
+        }
+        .accessibilityShowsLargeContentViewer {
+            Text("Undo")
+        }
+        .disabled(!canUndo && !canRedo)
     }
 }

@@ -9,11 +9,15 @@ struct ComponentGallery: View {
     @State private var stripKey = "wave"
     @State private var knobs: [Double] = [0.4, 3, 2]
     @State private var colour = LEDTint.yellow
-    @State private var slider = 40.0
-    @State private var toggle = true
+    @State private var fader = 40.0
+    @State private var cycles = 1.0
+    @State private var count = 5
+    @State private var place = CGPoint(x: 6, y: -2)
     @State private var text = "Plasma"
+    @FocusState private var isTyping: Bool
     @State private var loadedTile = "one"
     @State private var showsSheet = false
+    @State private var sampleTab = "one"
 
     var body: some View {
         ScrollView {
@@ -23,7 +27,8 @@ struct ComponentGallery: View {
                 displayGroups
                 gridGroups
                 settingsGroups
-                formGroups
+                valueGroups
+                boardGroups
                 screenGroups
             }
             .frame(maxWidth: 520)
@@ -255,27 +260,52 @@ struct ComponentGallery: View {
         }
     }
 
-    // MARK: Forms
+    // MARK: Typing and values
 
     @ViewBuilder
-    private var formGroups: some View {
-        SettingsGroup(title: "TEXT FIELD", name: "Text Field", note: Text("PanelTextField: one line to type, as a read-out.")) {
-            PanelTextField(name: "Name", text: $text) {}
-                .frame(height: 44)
-        }
-        SettingsGroup(title: "FORM", name: "Form", note: Text("A system form with panelForm(): PanelSection with a caption and a note, ValueSlider, a switch and a link.")) {
-            Form {
-                PanelSection("Sample", note: "The note of the section.") {
-                    ValueSlider(title: "Amount", value: slider, low: 0, high: 100, step: 1, text: ValueText.percent(slider),
-                                onEditing: { _ in },
-                                onChange: { value in slider = value })
-                    Toggle("Still Image", isOn: $toggle)
-                    LabeledContent("Time", value: "40 frames")
-                }
+    private var valueGroups: some View {
+        SettingsGroup(title: "TEXT", name: "Text", note: Text("PanelTextField: one line to type, as a read-out. PanelTextArea: several lines.")) {
+            VStack(spacing: 8) {
+                PanelTextField(name: "Name", text: $text) {}
+                    .frame(height: 44)
+                PanelTextArea(prompt: "Type here", name: "Sample Text", text: $text, lines: 2...4, isFocused: $isTyping)
             }
-            .panelForm()
-            .scrollDisabled(true)
-            .frame(height: 290)
+        }
+        SettingsGroup(title: "FADER", name: "Fader", note: Text("PanelFader: a smooth one, and one with a letter that clicks and has its zero in the middle.")) {
+            VStack(spacing: 8) {
+                PanelFader(title: "Amount", value: fader, low: 0, high: 100, step: 1, text: ValueText.percent(fader),
+                           onEditing: { _ in },
+                           onChange: { value in fader = value })
+                PanelFader(title: "Cycles", letter: "c", value: cycles, low: -4, high: 4, step: 1, text: ValueText.plain(cycles),
+                           onEditing: { _ in },
+                           onChange: { value in cycles = value })
+            }
+        }
+        SettingsGroup(title: "COUNT", name: "Count", note: Text("CountKeys: a whole number between two keys.")) {
+            CountKeys(title: "ROW", name: "Row", value: count, range: 0...10) { value in
+                count = value
+            }
+        }
+        SettingsGroup(title: "PAD", name: "Pad", note: Text("PositionPad: two values set with one finger.")) {
+            PositionPad(x: place.x, y: place.y, reachX: 22, reachY: 6, step: 0.5,
+                        onEditing: { _ in },
+                        onChange: { x, y in place = CGPoint(x: x, y: y) })
+        }
+    }
+
+    @ViewBuilder
+    private var boardGroups: some View {
+        PanelGroup("Panel Group", note: "PanelGroup: like SettingsGroup, with an optional key beside the caption.") {
+            PanelBoard {
+                Button {} label: {
+                    BoardKeyLabel(title: "Time", detail: "40 frames", symbol: "timer")
+                }
+                .buttonStyle(PanelKeyStyle())
+                PictureKey(title: "PICTURE", name: "Picture", frame: ComponentGallery.sampleFrame, isLit: true) {}
+            }
+        } accessory: {
+            PanelActionKey(title: "EDIT", name: "Edit", size: 10) {}
+                .frame(width: 64, height: 34)
         }
     }
 
@@ -287,12 +317,41 @@ struct ComponentGallery: View {
             PanelLine()
                 .padding(.vertical, 8)
         }
-        SettingsGroup(title: "SHEET", name: "Sheet", note: Text("PanelSheet: a title, a DONE key and the content. This screen itself uses panelScreen().")) {
+        SettingsGroup(title: "MAIN KEY", name: "Main Key", note: Text("PanelMainKey: at rest, busy with a bar, on, and disabled.")) {
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    PanelMainKey(title: "SEND", name: "Sample Send") {}
+                    PanelMainKey(title: "CANCEL", name: "Sample Cancel", lamp: .pulsing, progress: 0.42) {}
+                }
+                .frame(height: 58)
+                HStack(spacing: 10) {
+                    PanelMainKey(title: "STOP", name: "Sample Stop", lamp: .on) {}
+                    PanelMainKey(title: "SEND", name: "Sample Disabled") {}
+                        .disabled(true)
+                }
+                .frame(height: 58)
+            }
+        }
+        SettingsGroup(title: "TAB BAR", name: "Tab Bar", note: Text("PanelTabBar: tabs with the main key in their middle. A tab that can not open is dim.")) {
+            PanelTabBar(tabs: sampleTabs, onTap: { id in sampleTab = id }) {
+                PanelMainKey(title: "SEND", name: "Sample Send") {}
+            }
+            .padding(.top, 20)
+        }
+        SettingsGroup(title: "SHEET", name: "Sheet", note: Text("PanelSheet: a title, a DONE key and the content. This screen itself uses panelScreen() with its PanelTopBar.")) {
             PanelActionKey(title: "OPEN A SHEET", name: "Open a Sheet") {
                 showsSheet = true
             }
             .frame(height: 44)
         }
+    }
+
+    private var sampleTabs: [PanelTab] {
+        [PanelTab(id: "one", title: "First", symbol: "dial.medium", isSelected: sampleTab == "one"),
+         PanelTab(id: "two", title: "Second", symbol: "square.grid.2x2", isSelected: sampleTab == "two"),
+         PanelTab(id: "three", title: "Dim", symbol: "dot.radiowaves.left.and.right", isSelected: false,
+                  obstacle: "This sample never opens."),
+         PanelTab(id: "four", title: "Fourth", symbol: "gearshape", isSelected: sampleTab == "four")]
     }
 
     private var sampleSheet: some View {

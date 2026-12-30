@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Live tab: the instrument with the badge following the phone, under its own title bar.
+/// The Live tab: the instrument with the badge following the phone.
 struct LiveTab: View {
     let model: LabModel
 
@@ -11,7 +11,7 @@ struct LiveTab: View {
     var body: some View {
         NavigationStack {
             InstrumentScreen(model: model, content: .live)
-                .panelScreen("Live")
+                .panelRoot()
         }
     }
 }

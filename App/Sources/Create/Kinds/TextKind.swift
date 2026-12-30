@@ -18,6 +18,10 @@ enum TextKind {
         ownName: { design in
             design.x.pixelFont.name + " *"
         },
+        layerName: { design in
+            let text: String = design.x.title
+            return text.isEmpty ? "No text yet" : text
+        },
         display: { model, state, readout in
             AnyView(TextDisplay(model: model, readout: readout, state: state))
         },

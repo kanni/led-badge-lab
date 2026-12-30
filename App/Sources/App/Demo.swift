@@ -32,7 +32,7 @@ enum Demo {
         case "textTwo":
             state.design = text
             state.design.x = Presets.texts[2].design.x.with(text: "LED LAB HELLO")
-        case "layers", "layerSheet", "addLayer", "share":
+        case "layers", "drawerClosed", "drawerAdd", "share":
             state.art = Demo.layered(name: "")
             state.selected = 1
         case "textOnPattern":
@@ -73,8 +73,8 @@ enum Demo {
         case "libraryMine", "libraryEmpty": model.showLibrary(.mine)
         case "shapes": model.sheet = .shapes
         case "fonts": model.sheet = .fonts
-        case "layerSheet": model.sheet = .layer
-        case "addLayer": model.sheet = .addLayer
+        case "drawerClosed": model.setDrawer(open: false)
+        case "drawerAdd": model.isAddingLayer = true
         case "share": model.sheet = .share
         case "settings": model.show(.settings)
         case "live": model.show(.live)

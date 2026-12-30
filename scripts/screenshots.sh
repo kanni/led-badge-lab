@@ -32,7 +32,7 @@ look() { # device appearance text-size
 prepare "$phone"
 look "$phone" light large
 WAIT=8 shot "$phone" phone-home home
-for screen in home3d text textTwo layers textOnPattern layerSheet addLayer share \
+for screen in home3d text textTwo layers textOnPattern drawerClosed drawerAdd share \
     library library3d libraryText libraryMine libraryEmpty shapes fonts \
     details details3d detailsText function scope output movement look \
     settings components live sending done denied still red blue; do

@@ -23,10 +23,6 @@ enum SheetKind: String, Identifiable {
     case shapes
     /// All fonts, for the text layer being edited.
     case fonts
-    /// What kind of layer to add.
-    case addLayer
-    /// The layer being edited: its kind, how it meets the layers behind it, its place in the stack.
-    case layer
     /// Keeping, sharing and copying what the badge would show.
     case share
 
@@ -75,6 +71,12 @@ final class LabModel {
     /// The screens pushed on the Create tab.
     var path: [Route] = []
     var sheet: SheetKind?
+    /// Whether the user opened or closed the layer drawer. Nil until then. Not saved.
+    private var drawerChoice: Bool?
+    /// The drawer behind the badge with the layers. Until the user decides, it is open when there is more than one.
+    var isDrawerOpen: Bool { drawerChoice ?? !art.isSingle }
+    /// True while the drawer shows the kinds of layer to add.
+    var isAddingLayer = false
     /// The list the Library tab shows.
     var libraryTab = BrowserTab.pattern
     private(set) var canUndo = false
@@ -84,6 +86,8 @@ final class LabModel {
     /// A short confirmation, such as "Kept".
     private(set) var notice = ""
     private(set) var noticeCount = 0
+    /// True if the notice says why something can not be done.
+    private(set) var noticeIsRefusal = false
 
     // MARK: Playback
 
@@ -370,7 +374,7 @@ final class LabModel {
         }
     }
 
-    /// Moves a layer one place towards the front (+1) or the back (-1). The selection follows it.
+    /// Moves a layer towards the front, or towards the back if `offset` is negative. The same layer stays selected.
     func moveLayer(_ index: Int, by offset: Int) {
         let target = index + offset
         guard art.layers.indices.contains(index), art.layers.indices.contains(target) else { return }
@@ -378,8 +382,10 @@ final class LabModel {
             art.move(from: index, by: offset)
             if selected == index {
                 selected = target
-            } else if selected == target {
-                selected = index
+            } else if selected > index && selected <= target {
+                selected -= 1
+            } else if selected < index && selected >= target {
+                selected += 1
             }
         }
     }
@@ -391,14 +397,25 @@ final class LabModel {
         }
     }
 
-    /// How the layer being edited meets the layers behind it.
-    func setBlend(_ blend: LayerBlend) {
-        edit(named: "Change Blend") { $0.mix.blend = blend }
+    /// How a layer meets the layers behind it.
+    func setBlend(_ blend: LayerBlend, ofLayer index: Int) {
+        guard art.layers.indices.contains(index) else { return }
+        editArt(named: "Change Blend") { art, _ in
+            art[index].mix.blend = blend
+        }
     }
 
     /// Half as bright, for a badge with levels of brightness.
-    func setDim(_ dim: Bool) {
-        edit(named: "Change Brightness") { $0.mix.dim = dim }
+    func setDim(_ dim: Bool, ofLayer index: Int) {
+        guard art.layers.indices.contains(index) else { return }
+        editArt(named: "Change Brightness") { art, _ in
+            art[index].mix.dim = dim
+        }
+    }
+
+    func setDrawer(open: Bool) {
+        drawerChoice = open
+        if !open { isAddingLayer = false }
     }
 
     // MARK: Tabs and modes
@@ -640,8 +657,9 @@ final class LabModel {
 
     // MARK: Kept designs
 
-    func say(_ text: String) {
+    func say(_ text: String, isRefusal: Bool = false) {
         notice = text
+        noticeIsRefusal = isRefusal
         noticeCount += 1
         let shown = noticeCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in

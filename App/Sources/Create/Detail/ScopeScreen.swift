@@ -1,36 +1,45 @@
 import Charts
 import SwiftUI
 
-/// Shows the raw signal of the pattern, and its value along one row with the level line.
+/// Shows the raw signal of the pattern, and its value along one row with the level line, on one glass.
 struct ScopeScreen: View {
     let model: LabModel
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let g = model.design.g
-        Form {
-            PanelSection(note: "Top: the raw signal, bright is high. Below: its value along one row. Drag up or down to move the dashed level.") {
-                TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !model.isAnimating || scenePhase != .active)) { timeline in
-                    let reading = ScopeReading(design: model.design, t: model.moment(at: timeline.date))
-                    VStack(spacing: 1) {
-                        SignalField(reading: reading, row: g.row)
-                        RowChart(model: model, reading: reading)
-                    }
-                }
-                .listRowInsets(EdgeInsets())
+        PanelScroll {
+            VStack(alignment: .leading, spacing: 6) {
+                glass(row: g.row)
+                PanelNote(text: "Above, the raw signal. Below, its value along the line: drag there to move the level.")
             }
-            PanelSection {
-                Stepper(value: Binding(get: { g.row }, set: { v in
-                    model.edit(named: "Change Row") { $0.g.row = min(max(v, 0), Badge.height - 1) }
-                }), in: 0...(Badge.height - 1)) {
-                    LabeledContent("Row to Plot", value: "\(g.row)")
+            PanelGroup {
+                VStack(spacing: 14) {
+                    CountKeys(title: "ROW", name: "Row to Plot", value: g.row, range: 0...(Badge.height - 1)) { row in
+                        model.edit(named: "Change Row") { $0.g.row = row }
+                    }
+                    PanelFader(model, PatternSettings.output[0], id: "g.level", value: g.level,
+                               text: ValueText.plain(g.level)) { $0.g.level = $1 }
                 }
-                PatternSliders(model: model, controls: [PatternSettings.output[0]])
             }
         }
-        .panelForm()
         .panelScreen("Signal Scope")
         .editorChrome(model)
+    }
+
+    private func glass(row: Int) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !model.isAnimating || scenePhase != .active)) { timeline in
+            let reading = ScopeReading(design: model.design, t: model.moment(at: timeline.date))
+            VStack(spacing: 4) {
+                SignalField(reading: reading, row: row)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                RowChart(model: model, reading: reading)
+            }
+        }
+        .padding(8)
+        .background {
+            ModeGlass { Color.clear }
+        }
     }
 }
 
@@ -112,7 +121,7 @@ struct SignalField: View {
     }
 }
 
-/// The signal along one row as a system chart. Dragging on it moves the level.
+/// The signal along one row as a chart. Dragging on it moves the level.
 struct RowChart: View {
     let model: LabModel
     let reading: ScopeReading
@@ -142,12 +151,14 @@ struct RowChart: View {
         .chartXAxis(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading, values: [-2, -1, 0, 1, 2]) { _ in
-                AxisGridLine().foregroundStyle(Color(white: 0.25))
-                AxisValueLabel().foregroundStyle(Color(white: 0.6))
+                AxisGridLine().foregroundStyle(tint.color(0.25))
+                AxisValueLabel()
+                    .font(Panel.mono(9))
+                    .foregroundStyle(tint.color(0.75, white: 0.2))
             }
         }
         .chartPlotStyle { plot in
-            plot.background(LEDColor.panel)
+            plot.background(Panel.glass)
         }
         .chartOverlay { proxy in
             GeometryReader { geometry in
@@ -169,7 +180,6 @@ struct RowChart: View {
         }
         .frame(height: 170)
         .padding(.vertical, 6)
-        .background(LEDColor.panel)
         .environment(\.colorScheme, .dark)
         .accessibilityLabel("Signal along row \(model.design.g.row), with the level at \(Editing.number(reading.level))")
     }

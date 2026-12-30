@@ -8,9 +8,9 @@ struct KindModule {
     let title: String
     /// As VoiceOver says it, such as "Pattern".
     let name: String
-    /// The SF Symbol on the layer's key.
+    /// The SF Symbol on the layer's row in the drawer.
     let symbol: String
-    /// One line about what it is, for the Add Layer sheet.
+    /// A few words about what it is, which VoiceOver says where a layer is added.
     let note: String
     /// The list the arrows of the preset keys step through.
     let presets: [Preset]
@@ -18,6 +18,8 @@ struct KindModule {
     let knobs: (Design) -> [KnobID]
     /// What the name display says for a layer that matches none of the presets.
     let ownName: (Design) -> String
+    /// What the drawer calls a layer: the preset or shape it came from, or the text itself.
+    let layerName: (Design) -> String
     /// The display, with the read-out of the knob that is being turned.
     let display: (LabModel, PanelState, Readout?) -> AnyView
     /// The row of keys below the display, for the height it gets.

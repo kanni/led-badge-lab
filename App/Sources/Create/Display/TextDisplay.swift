@@ -67,8 +67,8 @@ struct TapeStrip {
 struct TapeLayout {
     static let inset: CGFloat = 10
     static let top: CGFloat = 8
-    /// Room for the caption.
-    static let bottom: CGFloat = 18
+    /// The lowest tape that has a caption below it.
+    static let captionedHeight: CGFloat = 70
     /// Empty rows of LEDs between two rows of the tape.
     static let gap = 3
 
@@ -83,19 +83,24 @@ struct TapeLayout {
     let rows: Int
     /// The rows that fit on the glass.
     let visibleRows: Int
+    /// Room for the caption, where there is one.
+    let bottom: CGFloat
 
     init(size: CGSize, count: Int) {
         self.size = size
         self.count = count
         let perRow: Int = count > Badge.width ? 2 * Badge.width : Badge.width
         let width: CGFloat = max(size.width - 2 * TapeLayout.inset, 44)
-        let cell: CGFloat = width / CGFloat(perRow)
+        let bottom: CGFloat = size.height >= TapeLayout.captionedHeight ? 18 : 6
+        let room: CGFloat = max(size.height - TapeLayout.top - bottom, 0)
+        // One row always fits, so in a low display the LEDs are smaller.
+        let cell: CGFloat = min(width / CGFloat(perRow), room / CGFloat(Badge.height))
         let rows: Int = max((count + perRow - 1) / perRow, 1)
         let pitch: CGFloat = cell * CGFloat(Badge.height + TapeLayout.gap)
-        let room: CGFloat = max(size.height - TapeLayout.top - TapeLayout.bottom, 0)
-        let fitting: Int = Int(((room + cell * CGFloat(TapeLayout.gap)) / pitch).rounded(.down))
+        let fitting: Int = pitch > 0 ? Int(((room + cell * CGFloat(TapeLayout.gap)) / pitch + 0.001).rounded(.down)) : 1
         self.perRow = perRow
         self.cell = cell
+        self.bottom = bottom
         self.rows = rows
         visibleRows = min(max(fitting, 1), rows)
     }
@@ -120,7 +125,7 @@ struct TapeLayout {
     /// The top of the first row that shows. The rows stand in the middle of the room they have.
     var topEdge: CGFloat {
         let block: CGFloat = CGFloat(visibleRows) * pitch - cell * CGFloat(TapeLayout.gap)
-        let room: CGFloat = size.height - TapeLayout.top - TapeLayout.bottom
+        let room: CGFloat = size.height - TapeLayout.top - bottom
         return TapeLayout.top + max((room - block) / 2, 0)
     }
 
@@ -228,14 +233,16 @@ struct TextTape: View {
         GeometryReader { proxy in
             tape(layout: TapeLayout(size: proxy.size, count: strip.columns.count), strip: strip,
                  frameCount: frameCount, interval: interval, paused: paused)
+                .overlay(alignment: .bottomLeading) {
+                    if proxy.size.height >= TapeLayout.captionedHeight {
+                        GlassCaption(text: caption(strip))
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 6)
+                    }
+                }
         }
         .overlay(alignment: .topLeading) {
             ReadoutPlate(readout: readout)
-        }
-        .overlay(alignment: .bottomLeading) {
-            GlassCaption(text: caption(strip))
-                .padding(.horizontal, 10)
-                .padding(.bottom, 6)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Text as LEDs"))

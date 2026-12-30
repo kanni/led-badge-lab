@@ -43,7 +43,7 @@ struct SettingsTab: View {
                         .padding(.vertical, 14)
                 }
             }
-            .panelScreen("Settings")
+            .panelRoot()
         }
         .onAppear {
             guard !hasLoaded else { return }

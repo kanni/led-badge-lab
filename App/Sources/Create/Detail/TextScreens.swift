@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The details of a text: the text itself with its line breaks, and how it is set.
+/// The details of a text: the text itself on a large glass, where return starts a new line.
+/// How it looks and moves is on the main panel.
 struct TextDetailsScreen: View {
     let model: LabModel
     @State private var draft: String
@@ -13,24 +14,14 @@ struct TextDetailsScreen: View {
 
     var body: some View {
         let x = model.design.x
-        Form {
-            PanelSection("Text", note: textNote(x)) {
-                field
-            }
-            PanelSection {
-                if x.pixelFont.isTiny {
-                    layout(x)
-                }
-                Toggle("Double Width", isOn: Binding(get: { x.wide }, set: { v in
-                    model.edit(named: "Change Width") { $0.x.wide = v }
-                }))
-                ValueSlider(model, TextSettings.gaps, id: "x.gap", value: Double(x.gap), text: "+\(x.gap)") { $0.x.gap = Int($1) }
-                Toggle("Swap Light and Dark", isOn: Binding(get: { x.inv }, set: { v in
-                    model.edit(named: "Swap Light and Dark") { $0.x.inv = v }
-                }))
+        PanelScroll {
+            PanelGroup("Text", note: textNote(x)) {
+                PanelTextArea(prompt: "Type your text", name: "Text", text: $draft, lines: 3...8, size: 20,
+                              isFocused: $isTyping)
+            } accessory: {
+                count(x)
             }
         }
-        .panelForm()
         .panelScreen("Details")
         .editorChrome(model, showsSendBar: !isTyping)
         .onChange(of: draft) { _, text in
@@ -46,7 +37,7 @@ struct TextDetailsScreen: View {
 
     private func textNote(_ x: TextSettings) -> String {
         if x.usedFit == .two {
-            return "Two lines use capitals only. Start a new line in the text to choose where it breaks."
+            return "Two lines use capitals only. Start a new line to choose where the text breaks."
         }
         if x.move == .scroll {
             return "The badge scrolls the text itself. Its speed can differ a little from the preview."
@@ -54,27 +45,13 @@ struct TextDetailsScreen: View {
         return ""
     }
 
-    private var field: some View {
-        TextField("Your text", text: $draft, axis: .vertical)
-            .lineLimit(1...4)
-            .focused($isTyping)
-            .accessibilityLabel("Text")
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { isTyping = false }
-                }
-            }
-    }
-
-    private func layout(_ x: TextSettings) -> some View {
-        Picker("Layout", selection: Binding(get: { x.fit }, set: { v in
-            model.edit(named: "Change Layout") { $0.x.fit = v }
-        })) {
-            ForEach(TextFit.allCases, id: \.self) { fit in
-                Text(fit.name).tag(fit)
-            }
-        }
+    /// How much of the longest text is used.
+    private func count(_ x: TextSettings) -> some View {
+        Text("\(x.text.count)/\(TextSettings.maxLength)")
+            .font(Panel.mono(10))
+            .foregroundStyle(Panel.dim)
+            .padding(.trailing, 4)
+            .accessibilityLabel(Text("\(x.text.count) of \(TextSettings.maxLength) characters"))
     }
 }
 

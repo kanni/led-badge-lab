@@ -36,12 +36,7 @@ struct LibraryTab: View {
                 PanelLine()
                 list
             }
-            .panelScreen("Library")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    randomButton
-                }
-            }
+            .panelRoot()
         }
         .sheet(item: $edited) { entry in
             KeptDesignSheet(model: model, id: entry.id)
@@ -73,11 +68,9 @@ struct LibraryTab: View {
         Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
     }
 
-    private var randomButton: some View {
-        Button {
+    private var randomKey: some View {
+        PanelActionKey(title: "", name: "Random Design", symbol: "dice") {
             model.surprise()
-        } label: {
-            Label("Random Design", systemImage: "dice")
         }
         .disabled(model.isThinking)
     }
@@ -87,9 +80,13 @@ struct LibraryTab: View {
     private var top: some View {
         VStack(spacing: 8) {
             PreviewPanel(model: model, isActive: isActive)
-            ChoiceKeys(options: tabOptions, selected: tab) { chosen in
-                model.libraryTab = chosen
-                isEditing = false
+            HStack(spacing: Panel.keySpacing) {
+                ChoiceKeys(options: tabOptions, selected: tab) { chosen in
+                    model.libraryTab = chosen
+                    isEditing = false
+                }
+                randomKey
+                    .frame(width: 46)
             }
             .frame(height: 38)
             if tab == .mine {
