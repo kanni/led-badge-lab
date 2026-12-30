@@ -242,7 +242,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
         <tr><th scope="row">Scrolling text</th><td>Up to 200 characters</td><td>Up to 200 characters</td></tr>
         <tr><th scope="row">Live camera and subtitles</th><td>No</td><td>Yes</td></tr>
         <tr><th scope="row">Thin lines and filled areas</th><td>Thin lines are brighter</td><td>Equally bright</td></tr>
-        <tr><th scope="row">Setting up</th><td>Nothing</td><td>Flash the badge once over USB</td></tr>
+        <tr><th scope="row">Setting up</th><td>Nothing</td><td>Flash the badge once over USB, which means opening its case</td></tr>
       </tbody>
     </table>
     <div class="twocol">
@@ -329,12 +329,25 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
 
   <section class="module install" aria-labelledby="flash">
     <h2 id="flash">Flash the custom firmware</h2>
-    <p>This is optional, and you do it once, over a USB cable that carries data.</p>
+    <p>This is optional. It goes over a USB cable that carries data, and the first time you have to open the badge.</p>
     <ol style="margin:0 0 12px;padding-left:22px">
       <li>Download the file for your board from the <a href="https://github.com/kanni/led-badge-firmware/releases/tag/latest-build">firmware releases</a>: one is for the USB-C badge, one for the Micro USB badge.</li>
       <li>On a Mac, open <a href="https://github.com/kanni/led-badge-lab#flash-firmware-from-a-mac">LED Badge Flasher</a>, choose the file and press <b>Flash Badge</b>. On other computers, <a href="https://github.com/ch32-rs/wchisp">wchisp</a> does the same from the command line.</li>
-      <li>Hold the key next to the USB port for 3 seconds.</li>
+      <li>Put the badge into flashing mode, as described below. It lasts about ten seconds.</li>
     </ol>
+    <h3>The first time</h3>
+    <p>The firmware the badge came with has no flashing mode. The chip only starts its bootloader when it powers up with KEY2, the key next to the USB port, held down. With the battery soldered on it never powers down, so you have to open the case and do one of two things:</p>
+    <ul style="margin:0 0 12px;padding-left:22px">
+      <li><b>Disconnect the battery:</b> unsolder one battery wire, hold KEY2 and plug in the USB cable. This is the reliable way.</li>
+      <li><b>Bridge the capacitor C3:</b> plug in the USB cable, hold KEY2, and touch both ends of C3 for a moment with metal tweezers or a piece of wire. C3 sits on the board's power rail, so the voltage dips, the chip restarts, sees KEY2 held and starts its bootloader. It needs no soldering, but may take a few tries.</li>
+    </ul>
+    <figure class="wide" style="max-width:560px;margin:16px auto">
+      <img src="c3.jpg" width="1196" height="560" loading="lazy" alt="Where C3 is: next to KEY1 on the Micro USB board, next to the RESET pads on the USB-C board">
+      <figcaption class="note">C3 on the Micro USB board (left) and the USB-C board (right). Photos: <a href="https://github.com/fossasia/badgemagic-firmware">FOSSASIA Badge Magic firmware</a></figcaption>
+    </figure>
+    <p>Touch C3 only: the board is live, and bridging the parts next to it can damage it for good. When it has worked, a single LED near the middle of the display lights up.</p>
+    <h3>Every time after that</h3>
+    <p>With the custom firmware on the badge, hold KEY2 for 3 seconds. No tools, and the case stays closed.</p>
     <p class="note">Only flash a badge that is one of the two supported boards. The <a href="https://github.com/kanni/led-badge-firmware#readme">firmware's own page</a> says how to tell, and what the keys do afterwards.</p>
   </section>
 </main>

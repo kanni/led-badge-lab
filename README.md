@@ -153,7 +153,39 @@ The **More** menu also keeps a design, shares it as a Badge Magic file, and copi
 
 1. Choose the `.bin` file for your board, or drop it on the window. The firmware files are in the releases of [led-badge-firmware](https://github.com/kanni/led-badge-firmware/releases): one for the USB-C badge, one for the Micro USB badge.
 2. Press **Flash Badge**.
-3. Hold **KEY2** on the badge for 3 seconds. The app does the rest and says when it is done.
+3. Put the badge into flashing mode. The app waits for it, does the rest and says when it is done.
+   - **A badge that already has the custom firmware:** hold **KEY2**, the key next to the USB port, for 3 seconds.
+   - **A badge with the firmware it came with:** see below.
+
+#### The first time: getting the badge into flashing mode
+
+The firmware the badge came with has no flashing mode, so KEY2 held for 3
+seconds does nothing yet. The chip only starts its bootloader when it powers
+up with KEY2 held down, and with the battery soldered on it never powers
+down. The board is inside the case, which you have to open. There are two
+ways:
+
+1. **Disconnect the battery.** Unsolder one battery wire, hold KEY2 (the key
+   next to the USB port) and plug in the USB cable. This is the reliable way,
+   and it needs a soldering iron.
+2. **Bridge the capacitor C3.** Plug in the USB cable, hold KEY2, and touch
+   both ends of C3 for a moment with metal tweezers or a piece of wire. C3
+   sits on the power rail of the board: bridging it makes the voltage dip far
+   enough that the chip restarts, sees KEY2 held, and starts its bootloader.
+   No soldering, but it may take a few tries.
+
+![Where C3 is: next to KEY1 on the Micro USB board, next to the RESET pads on the USB-C board](docs/c3.jpg)
+
+*C3 on the Micro USB board (left) and on the USB-C board (right). Photos from the [FOSSASIA Badge Magic firmware](https://github.com/fossasia/badgemagic-firmware).*
+
+Touch C3 only. The board is live, and bridging the parts next to it can
+damage it for good.
+
+When it has worked, a single LED near the middle of the display lights up and
+the badge is on USB as `4348:55e0` for about ten seconds. Flash within that
+time. Once this firmware is on the badge you never need this again: KEY2 held
+for 3 seconds does it.
+
 
 Connect one badge only, and use a USB cable that carries data. Many cables that come with small gadgets only charge, and the Mac then never sees the badge.
 
