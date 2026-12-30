@@ -35,6 +35,10 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Starts the camera, asking for permission the first time.
     func start(front: Bool) {
         setWanted(true)
+        #if DEBUG
+        // A screenshot must not leave the system's permission question on the screen.
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return }
+        #endif
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             run(front: front)

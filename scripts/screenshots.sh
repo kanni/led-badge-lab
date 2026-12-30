@@ -20,7 +20,7 @@ shot() { # device name screen [more launch arguments]
   local device="$1" name="$2" screen="$3"; shift 3
   xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
   xcrun simctl launch "$device" "$bundle" -demo "$screen" "$@" >/dev/null || { echo "Could not open $name"; return; }
-  sleep "${WAIT:-5}"
+  sleep "${WAIT:-6}"
   xcrun simctl io "$device" screenshot "$out/$name.png" >/dev/null 2>&1 && echo "Took $name"
 }
 
