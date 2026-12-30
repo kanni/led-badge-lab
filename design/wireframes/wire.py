@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Wireframes of the app's screens, for deciding structure before anything is built.
+
+Usage: python3 design/wireframes/wire.py [out-folder]
+Reads screens.py, writes one sheet.html with every screen side by side, and one
+artboard file per screen. render.js turns sheet.html into sheet.png in a second or two.
+The boxes are deliberately plain: they show what is where, not how it looks.
+"""
+import html, json, os, sys
+
+INK, LINE, FILL, PAPER, PICK = "#1d1d1f", "#8e8e93", "#e9e9ec", "#ffffff", "#0a5fd8"
+FONT = "font: 500 11px/1.2 -apple-system, 'Helvetica Neue', Arial, sans-serif"
+
+
+def _box(label, height, flex="1", picked=False, fill=FILL, dashed=False, note=""):
+    edge = f"2px solid {PICK}" if picked else f"1px {'dashed' if dashed else 'solid'} {LINE}"
+    colour = PICK if picked else INK
+    small = f'<span style="font-size: 9px; color: #5c5c61">{html.escape(note)}</span>' if note else ""
+    return (f'<div style="flex: {flex}; min-width: 0; height: {height}px; box-sizing: border-box; border: {edge}; '
+            f'border-radius: 6px; background: {fill}; color: {colour}; {FONT}; display: flex; flex-direction: column; '
+            f'align-items: center; justify-content: center; gap: 3px; text-align: center; padding: 0 3px; overflow: hidden">'
+            f'<span>{html.escape(label)}</span>{small}</div>')
+
+
+def _row(items, gap=6):
+    return f'<div style="display: flex; gap: {gap}px">{"".join(items)}</div>'
+
+
+def _zone(name, inner):
+    """One zone of a screen, with its name in the margin."""
+    tag = (f'<div style="position: absolute; left: -92px; width: 84px; top: 50%; transform: translateY(-50%); text-align: right; '
+           f'font: 600 9px/1.1 -apple-system, Arial, sans-serif; letter-spacing: 0.4px; color: #5c5c61; text-transform: uppercase">'
+           f'{html.escape(name)}</div>') if name else ""
+    return f'<div style="position: relative">{tag}{inner}</div>'
+
+
+# The parts a screen is made of. Each returns the HTML of one zone.
+
+def bar(title, left=(), right=(), zone="top bar"):
+    side = lambda keys: "".join(_box(k, 34, "0 0 34px") for k in keys)
+    return _zone(zone, f'<div style="display: flex; align-items: center; gap: 6px; height: 34px">'
+                 f'<div style="display: flex; gap: 6px; width: 80px">{side(left)}</div>'
+                 f'<div style="flex: 1; text-align: center; font: 700 13px -apple-system, Arial, sans-serif; color: {INK}">{html.escape(title)}</div>'
+                 f'<div style="display: flex; gap: 6px; width: 80px; justify-content: flex-end">{side(right)}</div></div>')
+
+
+def area(label, height, zone="", note=""):
+    return _zone(zone, _box(label, height, fill="#d9d9de", note=note))
+
+
+def keys(labels, picked=None, zone="", height=34, widths=None):
+    widths = widths or {}
+    return _zone(zone, _row([_box(l, height, widths.get(l, "1"), picked=(l == picked)) for l in labels], gap=4))
+
+
+def knobs(labels, zone="knobs"):
+    one = lambda l: (f'<div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; {FONT}; color: {INK}">'
+                     f'<div style="width: 40px; height: 40px; border-radius: 50%; border: 1px solid {LINE}; background: {FILL}"></div>'
+                     f'<span>{html.escape(l)}</span></div>')
+    return _zone(zone, f'<div style="display: flex; border: 1px solid {LINE}; border-radius: 8px; padding: 8px 2px">{"".join(one(l) for l in labels)}</div>')
+
+
+def group(title, parts, zone=""):
+    head = f'<div style="font: 600 9px -apple-system, Arial, sans-serif; color: #5c5c61; text-transform: uppercase">{html.escape(title)}</div>' if title else ""
+    inner = "".join(p.replace("left: -92px", "left: -101px") for p in parts)
+    return _zone(zone, f'<div style="border: 1px solid {LINE}; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px">{head}{inner}</div>')
+
+
+def text(words):
+    return f'<div style="font: 400 10.5px/1.35 -apple-system, Arial, sans-serif; color: #5c5c61; padding: 0 2px">{html.escape(words)}</div>'
+
+
+def tiles(count, columns=3, picked=None, zone="tiles"):
+    cells = "".join(_box(f"tile {i + 1}", 58, picked=(i == picked)) for i in range(count))
+    return _zone(zone, f'<div style="display: grid; grid-template-columns: repeat({columns}, minmax(0, 1fr)); gap: 6px">{cells}</div>')
+
+
+def send(status="status line", label="SEND", zone="send bar"):
+    return _zone(zone, f'<div style="display: flex; flex-direction: column; gap: 5px">{text(status)}'
+                 f'<div style="height: 46px; border-radius: 8px; background: {INK}; color: #fff; display: flex; align-items: center; '
+                 f'justify-content: center; font: 700 13px -apple-system, Arial, sans-serif">{html.escape(label)}</div></div>')
+
+
+def tabs(labels, picked, zone="tab bar"):
+    return ("<!--push-->" + _zone(zone, f'<div style="margin: 0 -10px; padding: 8px 10px 22px; border-top: 1px solid {LINE}; background: #f4f4f6">'
+            + _row([_box(l, 42, picked=(l == picked)) for l in labels]) + '</div>'))
+
+
+def sheet(title, parts, zone="sheet"):
+    head = (f'<div style="display: flex; align-items: center"><div style="flex: 1; font: 700 12px -apple-system, Arial, sans-serif; color: {INK}">'
+            f'{html.escape(title)}</div>{_box("DONE", 32, "0 0 60px")}</div>')
+    return "<!--fill-->" + _zone(zone, f'<div style="margin: 0 -10px; height: 100%; box-sizing: border-box; border: 1px solid {LINE}; border-bottom: 0; '
+                                 f'border-radius: 16px 16px 0 0; background: {PAPER}; box-shadow: 0 -6px 18px rgba(0,0,0,0.18); padding: 12px 10px 0; '
+                                 f'display: flex; flex-direction: column; gap: 8px">{head}{"".join(parts)}</div>')
+
+
+def screen(parts, width=390, height=844):
+    out = []
+    for part in parts:
+        if part.startswith("<!--push-->"):
+            out.append('<div style="flex: 1"></div>' + part)
+        elif part.startswith("<!--fill-->"):
+            out.append(f'<div style="flex: 1; min-height: 0">{part}</div>')
+        else:
+            out.append(part)
+    return (f'<div style="width: {width}px; height: {height}px; box-sizing: border-box; background: {PAPER}; padding: 50px 10px 0; '
+            f'display: flex; flex-direction: column; gap: 8px; overflow: hidden">{"".join(out)}</div>')
+
+
+ARTBOARD = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{{margin:0}}
+</style>
+</helmet>
+{body}
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":390,"height":844}}}}'>
+class Component extends DCLogic {{
+renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>
+"""
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "out")
+    os.makedirs(os.path.join(out, "project"), exist_ok=True)
+    sys.path.insert(0, here)
+    import screens
+    frames, boards, order = [], {}, []
+    for index, (name, title, parts) in enumerate(screens.SCREENS):
+        body = screen(parts)
+        frames.append(f'<figure style="margin: 0"><figcaption style="font: 700 13px -apple-system, Arial, sans-serif; color: {INK}; '
+                      f'padding: 0 0 8px">{index + 1}. {html.escape(title)}</figcaption>'
+                      f'<div style="border: 1px solid {LINE}; border-radius: 28px; background: {PAPER}; width: 390px">{body.replace("overflow: hidden", "overflow: visible; background: none", 1)}</div></figure>')
+        with open(os.path.join(out, "project", name + ".dc.html"), "w") as file:
+            file.write(ARTBOARD.format(title=html.escape(title), body=body))
+        boards[name + ".dc.html"] = {"x": (index % screens.COLUMNS) * 500, "y": (index // screens.COLUMNS) * 1000, "w": 390, "h": 844, "title": title, "radius": 28}
+        order.append(name + ".dc.html")
+    with open(os.path.join(out, "sheet.html"), "w") as file:
+        file.write(f'<body style="margin: 0; background: #f4f4f6; display: grid; grid-template-columns: repeat({screens.COLUMNS}, 390px); '
+                   f'gap: 40px 110px; padding: 30px 30px 30px 120px; width: max-content">{"".join(frames)}</body>')
+    with open(os.path.join(out, "boards.json"), "w") as file:
+        json.dump({"boards": boards, "order": order}, file, indent=1)
+    print(f"{len(order)} screens in {out}")
+
+
+if __name__ == "__main__":
+    main()
