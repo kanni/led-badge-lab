@@ -1,8 +1,8 @@
 import Foundation
 
-/// What the badge lies on in the app icon.
+/// What the badge lies on in the app icon. In the last one the icon itself is the badge.
 enum AppIconDesign: String, CaseIterable, Identifiable {
-    case studio, fabric, denim, olive
+    case studio, fabric, denim, olive, badge
 
     var id: String { rawValue }
 

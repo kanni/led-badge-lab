@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Puts the app icons and their small pictures for the settings into the asset catalog. Needs Pillow.
 
-Usage: scripts/install_icons.py Studio=art/grey Fabric=art/fabric Denim=art/denim Olive=art/olive
+Usage: scripts/install_icons.py Studio=art/grey Fabric=art/fabric Denim=art/denim Olive=art/olive Badge=art/badge
 Each design gets the start of its file names. "art/grey" stands for art/grey.png, which is yellow,
 and art/grey-red.png, -green, -blue, -purple and -white. A design that is left out stays as it is.
 Each file is a PNG of 1024 x 1024 pixels, RGB without transparency.
@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image
 
-DESIGNS = ["Studio", "Fabric", "Denim", "Olive"]
+DESIGNS = ["Studio", "Fabric", "Denim", "Olive", "Badge"]
 COLORS = ["Yellow", "Red", "Green", "Blue", "Purple", "White"]
 MAIN = "Studio-Yellow"
 SIZE, PREVIEW = 1024, 180

@@ -77,7 +77,7 @@ The app asks the badge which firmware it runs each time it connects, and follows
 ### And also
 
 - A live preview that looks like the badge, with yellow, red, green, blue, purple or white LEDs. The color is for the preview only: the LEDs on the badge keep their own.
-- 24 app icons to choose from: four designs in six colors.
+- 30 app icons to choose from: five designs in six colors.
 - Random designs, undo and redo.
 - **My Designs** keeps up to 100 designs, which you can rename, share and open again.
 - Export as a Badge Magic file.
