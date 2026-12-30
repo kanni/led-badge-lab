@@ -43,8 +43,7 @@ header p { margin: 0; color: var(--soft); font-size: 18px; line-height: 1.4; max
 
 /* Panel lettering */
 h2, h3, .cap { font-size: 13px; line-height: 1.3; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
-h2 { margin: 0 0 14px; color: #fff; display: flex; align-items: center; gap: 10px; }
-h2::before { content: ""; width: 14px; height: 5px; border-radius: 3px; background: rgb(var(--t)); box-shadow: 0 0 8px rgba(var(--t), .8); flex: none; }
+h2 { margin: 0 0 14px; color: #fff; }
 h3 { margin: 0 0 8px; color: var(--lit); }
 .cap { color: var(--soft); font-size: 12px; }
 .mono { font-family: var(--mono); }
@@ -65,9 +64,16 @@ section { margin: 14px 0; }
 .still::before { content: ""; inset: 0; background: repeating-linear-gradient(115deg, rgb(var(--t)) 0 8%, transparent 8% 13%, rgb(var(--t)) 13% 16%, transparent 16% 25%); -webkit-mask: none; mask: none; }
 .js .still { display: none; }
 
-.hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 12px; }
-.hero-row .keys { margin: 0; flex: 1 1 300px; }
-.hero-row .note { margin: 0; flex: 1 1 300px; }
+.hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.hero-row .note { margin: 0; }
+/* The firmware switch: a dark track, and a light thumb under the chosen side. */
+.switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 999px; background: var(--glass); box-shadow: 0 0 0 1px var(--edge) inset; }
+.switch::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: linear-gradient(#e6e6e6, #b8b8b8); transition: transform .18s ease; }
+.switch.custom::before { transform: translateX(100%); }
+.switch button { position: relative; min-height: 38px; padding: 0 18px; border: 0; border-radius: 999px; background: none; cursor: pointer; color: var(--soft);
+  font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+.switch button[aria-pressed="true"] { color: #14161a; }
+@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 .readout { color: var(--lit); font: 700 13px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 
 /* The curve display */
@@ -89,7 +95,7 @@ button, .key { font: inherit; }
 .key.light:hover { color: #000; }
 .key.light:active { background: linear-gradient(#9e9e9e, #a8a8a8); }
 .keys .key { flex: 1; padding: 0 6px; min-width: 0; }
-.keys .key[aria-pressed="true"] { color: var(--lit); box-shadow: inset 0 -2px 0 rgb(var(--t)), 0 1px 2px rgba(0,0,0,.5); }
+.keys .key[aria-pressed="true"] { color: var(--lit); border-color: rgba(var(--t), .7); background: linear-gradient(#26272c, #1c1d21); }
 .keys svg { width: 30px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* What it does */
@@ -120,8 +126,7 @@ b { color: #fff; font-weight: 600; }
 /* The app: words on one side, two phone pictures on the other. A picture that is missing hides itself. */
 .tour { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 28px; align-items: center; margin-top: 14px; }
 .tour.flip .copy { order: 2; }
-.tour p { margin: 0 0 10px; max-width: 30em; }
-.tour p:last-child { margin-bottom: 0; }
+.tour p { margin: 0; max-width: 30em; }
 .shots { display: flex; justify-content: center; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .shots li { flex: 1 1 0; min-width: 0; max-width: 220px; }
 .shots img, .wide img { display: block; width: 100%; height: auto; border-radius: 20px; background: #000; box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--edge); }
@@ -170,7 +175,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
     <img src="icon.png" alt="" width="84" height="84">
     <div>
       <h1>LED Lab</h1>
-      <p>An iPhone and iPad app for the 44&nbsp;x&nbsp;11 Bluetooth LED badge, and a custom firmware that lets the badge do far more than it could when you bought it.</p>
+      <p>An iPhone and iPad app for the 44&nbsp;x&nbsp;11 Bluetooth LED badge, and a custom firmware that makes the badge do more.</p>
     </div>
   </header>
 
@@ -182,11 +187,11 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
       </div>
     </div>
     <div class="hero-row" id="hero" hidden>
-      <div class="keys" role="group" aria-label="Firmware">
-        <button type="button" class="key" data-fw="stock" aria-pressed="false">Stock firmware</button>
-        <button type="button" class="key" data-fw="custom" aria-pressed="true">Custom firmware</button>
+      <div class="switch custom" id="switch" role="group" aria-label="Firmware">
+        <button type="button" data-fw="stock" aria-pressed="false">Stock</button>
+        <button type="button" data-fw="custom" aria-pressed="true">Custom</button>
       </div>
-      <p class="note" id="fwnote">16 levels of brightness for every LED.</p>
+      <p class="note" id="fwnote">Custom firmware: 16 levels of brightness per LED.</p>
     </div>
     <div class="scope" id="scope" hidden>
       <div class="screen">
@@ -206,31 +211,31 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
   <section aria-labelledby="firmware">
     <div class="module">
       <h2 id="firmware">What the custom firmware adds</h2>
-      <p class="lead">Out of the box, every LED on the badge is either on or off, and an animation ends after 40 frames. Our <a href="https://github.com/kanni/led-badge-firmware">firmware</a> replaces the one on the badge, and the app uses everything it offers.</p>
+      <p class="lead">Out of the box, every LED is on or off and an animation ends after 40 frames. Our <a href="https://github.com/kanni/led-badge-firmware">firmware</a> changes that.</p>
     </div>
     <div class="features">
       <div class="module">
         <h3>Shades</h3>
-        <p>Every LED has <b>16 levels of brightness</b>. Patterns get gradients and soft edges, and a 3D shape can stand in front of a dimmed backdrop.</p>
+        <p><b>16 levels of brightness</b> per LED: gradients, soft edges and dimmed backdrops.</p>
       </div>
       <div class="module">
         <h3>Long animations</h3>
-        <p>Up to <b>1395 frames in place of 40</b>, or 465 with shades. At the slowest speed that is more than seven minutes where the stock firmware stops after 13 seconds.</p>
+        <p><b>1395 frames in place of 40</b>, or 465 with shades. Minutes, not seconds.</p>
       </div>
       <div class="module">
         <h3>Live camera</h3>
-        <p>The badge shows what your <b>camera</b> sees, as you film it. Drag a frame over the picture to choose the part, pinch to zoom, and set brightness and contrast.</p>
+        <p>The badge shows what your <b>camera</b> sees. Drag a frame to choose the part, pinch to zoom.</p>
       </div>
       <div class="module">
         <h3>Live subtitles</h3>
-        <p>The badge shows <b>what you say</b>, as a line of text that follows your voice. Pick the font, the speed and the language.</p>
+        <p>The badge shows <b>what you say</b>, as a line of text that follows your voice.</p>
       </div>
     </div>
   </section>
 
   <section class="module" aria-labelledby="which">
     <h2 id="which">Do I need the custom firmware?</h2>
-    <p class="lead"><b>No.</b> The app works with the badge as it comes: patterns, 3D shapes and text all go to it, with nothing to install on the badge. The app asks the badge which firmware it runs each time it connects, and makes what that firmware can play.</p>
+    <p class="lead"><b>No.</b> The app works with the badge as it comes, and checks which firmware it runs each time it connects.</p>
     <table class="compare">
       <thead>
         <tr><th scope="col"><span class="mono" aria-hidden="true">&nbsp;</span></th><th scope="col">Stock firmware</th><th scope="col">Custom firmware</th></tr>
@@ -239,27 +244,24 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
         <tr><th scope="row">Patterns, 3D shapes, text</th><td>Yes</td><td>Yes</td></tr>
         <tr><th scope="row">Each LED</th><td>On or off</td><td>16 levels of brightness</td></tr>
         <tr><th scope="row">Longest animation</th><td>40 frames</td><td>1395 frames, 465 with shades</td></tr>
-        <tr><th scope="row">Scrolling text</th><td>Up to 200 characters</td><td>Up to 200 characters</td></tr>
         <tr><th scope="row">Live camera and subtitles</th><td>No</td><td>Yes</td></tr>
         <tr><th scope="row">Thin lines and filled areas</th><td>Thin lines are brighter</td><td>Equally bright</td></tr>
-        <tr><th scope="row">Setting up</th><td>Nothing</td><td>Flash the badge once over USB, which means opening its case</td></tr>
+        <tr><th scope="row">Setting up</th><td>Nothing</td><td>Flash once over USB, with the case open</td></tr>
       </tbody>
     </table>
     <div class="twocol">
       <div>
-        <h3>With the stock firmware</h3>
+        <h3>On the stock firmware</h3>
         <ul>
-          <li>Texts that type, roll or go word by word are cut off after 40 frames, so keep them short. Scrolling text is not affected: the badge moves it itself.</li>
-          <li>Patterns are dithered to on and off, as in the preview above.</li>
-          <li>The <b>Shades</b> and <b>Live</b> keys need the custom firmware.</li>
+          <li>Text that types, rolls or comes word by word is cut off after 40 frames. Scrolling text is not.</li>
+          <li>No shades and no Live.</li>
         </ul>
       </div>
       <div>
         <h3>Before you flash</h3>
         <ul>
-          <li>The firmware is for <b>two boards only</b>, both with a CH582M chip and two keys: the USB-C badge and the older Micro USB badge. <a href="https://github.com/kanni/led-badge-firmware#readme">Check yours</a> first.</li>
-          <li>It replaces the firmware on the badge. The badge then plays what an app sends and nothing else: its built-in effects are gone.</li>
-          <li>Other Badge Magic apps still work, for scrolling text, still pictures and animations.</li>
+          <li><b>Two boards only:</b> the CH582M badge with USB-C or Micro USB. <a href="https://github.com/kanni/led-badge-firmware#readme">Check yours</a>.</li>
+          <li>The badge's built-in effects are gone. Other Badge Magic apps still work.</li>
           <li>Bluetooth is off until you press the key next to the USB port.</li>
         </ul>
       </div>
@@ -268,15 +270,14 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
 
   <section class="module" aria-labelledby="app">
     <h2 id="app">The app</h2>
-    <p class="lead">LED Lab works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, and tap <b>Send</b>. It works offline and needs no account.</p>
+    <p class="lead">The badge at the top, a display you draw on, knobs and keys. Shape a design and tap <b>Send</b>. It works offline and needs no account.</p>
   </section>
 
   <!-- To change the pictures, replace the files in docs/screens/. Sizes may differ; a missing file hides its entry. -->
   <section class="module tour" aria-labelledby="patterns">
     <div class="copy">
       <h3 id="patterns">Patterns</h3>
-      <p>Draw one wave with your finger, and the app sweeps it over the badge as lines, rings, rays or a spiral.</p>
-      <p>Five knobs set shape, size, amount, speed and angle. Six keys mirror, twist, ripple, pulse and invert. There are 37 presets to start from, and you can open any of them and write your own formula.</p>
+      <p>Draw a wave with your finger, and the app sweeps it over the badge as lines, rings, rays or a spiral. Knobs and keys shape it, and 37 presets get you started.</p>
     </div>
     <ul class="shots">
       <li><img src="screens/home.png" width="585" height="1266" loading="lazy" alt="The pattern screen: the badge, the wave you draw, knobs and keys" onerror="this.closest('li').hidden=true"></li>
@@ -287,8 +288,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
   <section class="module tour flip" aria-labelledby="solids">
     <div class="copy">
       <h3 id="solids">3D shapes</h3>
-      <p>22 shapes, from a cube to a ringed planet, that spin, swing, tumble, wobble or breathe.</p>
-      <p>Turn them by dragging, show up to five copies, and put a pattern behind them.</p>
+      <p>22 shapes that spin, swing, tumble, wobble or breathe. Turn them by dragging, and put a pattern behind them.</p>
     </div>
     <ul class="shots">
       <li><img src="screens/home3d.png" width="585" height="1266" loading="lazy" alt="The 3D screen with a spinning cube" onerror="this.closest('li').hidden=true"></li>
@@ -299,8 +299,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
   <section class="module tour" aria-labelledby="text">
     <div class="copy">
       <h3 id="text">Text</h3>
-      <p>18 pixel fonts that fit the 11 rows, from tiny to poster size. The tiny ones leave room for two lines.</p>
-      <p>Text can stand still, scroll, come word by word, roll up, type itself, wave or blink. Accents work, and common emoji turn into small symbols.</p>
+      <p>18 pixel fonts, on one line or two. Text can stand still, scroll, type itself, roll up, wave or blink.</p>
     </div>
     <ul class="shots">
       <li><img src="screens/text.png" width="585" height="1266" loading="lazy" alt="The text screen with a scrolling Hello and a heart" onerror="this.closest('li').hidden=true"></li>
@@ -329,26 +328,25 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
 
   <section class="module install" aria-labelledby="flash">
     <h2 id="flash">Flash the custom firmware</h2>
-    <p>This is optional. It goes over a USB cable that carries data, and the first time you have to open the badge.</p>
     <ol style="margin:0 0 12px;padding-left:22px">
-      <li>Download the file for your board from the <a href="https://github.com/kanni/led-badge-firmware/releases/tag/latest-build">firmware releases</a>: one is for the USB-C badge, one for the Micro USB badge.</li>
-      <li>On a Mac, open <a href="https://github.com/kanni/led-badge-lab#flash-firmware-from-a-mac">LED Badge Flasher</a>, choose the file and press <b>Flash Badge</b>. On other computers, <a href="https://github.com/ch32-rs/wchisp">wchisp</a> does the same from the command line.</li>
-      <li>Put the badge into flashing mode, as described below. It lasts about ten seconds.</li>
+      <li>Download the file for your board, USB-C or Micro USB, from the <a href="https://github.com/kanni/led-badge-firmware/releases/tag/latest-build">firmware releases</a>.</li>
+      <li>On a Mac, open <a href="https://github.com/kanni/led-badge-lab#flash-firmware-from-a-mac">LED Badge Flasher</a>, choose the file and press <b>Flash Badge</b>. Elsewhere, use <a href="https://github.com/ch32-rs/wchisp">wchisp</a>.</li>
+      <li>Put the badge into flashing mode.</li>
     </ol>
-    <h3>The first time</h3>
-    <p>The firmware the badge came with has no flashing mode. The chip only starts its bootloader when it powers up with KEY2, the key next to the USB port, held down. With the battery soldered on it never powers down, so you have to open the case and do one of two things:</p>
+    <h3>Flashing mode, the first time</h3>
+    <p>The original firmware has none. The chip only starts its bootloader when it powers up with KEY2 (next to the USB port) held, and with the battery connected it never powers down. So open the case, then either:</p>
     <ul style="margin:0 0 12px;padding-left:22px">
-      <li><b>Disconnect the battery:</b> unsolder one battery wire, hold KEY2 and plug in the USB cable. This is the reliable way.</li>
-      <li><b>Bridge the capacitor C3:</b> plug in the USB cable, hold KEY2, and touch both ends of C3 for a moment with metal tweezers or a piece of wire. C3 sits on the board's power rail, so the voltage dips, the chip restarts, sees KEY2 held and starts its bootloader. It needs no soldering, but may take a few tries.</li>
+      <li><b>Disconnect the battery:</b> unsolder one wire, hold KEY2, plug in USB. The reliable way.</li>
+      <li><b>Bridge capacitor C3:</b> plug in USB, hold KEY2, and touch both ends of C3 for a moment with metal tweezers. The voltage dips and the chip restarts. It may take a few tries.</li>
     </ul>
-    <figure class="wide" style="max-width:560px;margin:16px auto">
+    <figure class="wide" style="max-width:520px;margin:16px auto">
       <img src="c3.jpg" width="1196" height="560" loading="lazy" alt="Where C3 is: next to KEY1 on the Micro USB board, next to the RESET pads on the USB-C board">
-      <figcaption class="note">C3 on the Micro USB board (left) and the USB-C board (right). Photos: <a href="https://github.com/fossasia/badgemagic-firmware">FOSSASIA Badge Magic firmware</a></figcaption>
+      <figcaption class="note">C3 on the Micro USB board (left) and the USB-C board (right). Photos: <a href="https://github.com/fossasia/badgemagic-firmware">FOSSASIA</a></figcaption>
     </figure>
-    <p>Touch C3 only: the board is live, and bridging the parts next to it can damage it for good. When it has worked, a single LED near the middle of the display lights up.</p>
-    <h3>Every time after that</h3>
-    <p>With the custom firmware on the badge, hold KEY2 for 3 seconds. No tools, and the case stays closed.</p>
-    <p class="note">Only flash a badge that is one of the two supported boards. The <a href="https://github.com/kanni/led-badge-firmware#readme">firmware's own page</a> says how to tell, and what the keys do afterwards.</p>
+    <p>Touch C3 only: bridging its neighbours can damage the board. A single LED near the middle lights up when it has worked, for about ten seconds.</p>
+    <h3>After that</h3>
+    <p>Hold KEY2 for 3 seconds.</p>
+    <p class="note">More on the boards and the keys: <a href="https://github.com/kanni/led-badge-firmware#readme">the firmware's page</a>.</p>
   </section>
 </main>
 <footer>
@@ -375,7 +373,7 @@ button.addEventListener("click", async () => {
   const led = document.getElementById("led"), plot = document.getElementById("plot");
   const lc = led.getContext && led.getContext("2d"), pc = plot.getContext && plot.getContext("2d");
   if (!lc || !pc) { document.documentElement.className = ""; return; }
-  const hero = document.getElementById("hero"), scope = document.getElementById("scope"), note = document.getElementById("fwnote");
+  const hero = document.getElementById("hero"), sw = document.getElementById("switch"), scope = document.getElementById("scope"), note = document.getElementById("fwnote");
   hero.hidden = scope.hidden = false;
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -473,11 +471,11 @@ button.addEventListener("click", async () => {
   const changed = () => { dirty = true; frame(); drawPlot(); };
 
   // The two firmware keys: the same pattern, as each firmware shows it.
-  const NOTES = { stock: "Every LED is on or off, so the app dithers the pattern.", custom: "16 levels of brightness for every LED." };
+  const NOTES = { stock: "Stock firmware: every LED is on or off.", custom: "Custom firmware: 16 levels of brightness per LED." };
   hero.addEventListener("click", e => {
     const k = e.target.closest("[data-fw]"); if (!k) return;
     for (const o of hero.querySelectorAll("[data-fw]")) o.setAttribute("aria-pressed", o === k);
-    shades = k.dataset.fw === "custom"; note.textContent = NOTES[k.dataset.fw];
+    shades = k.dataset.fw === "custom"; sw.classList.toggle("custom", shades); note.textContent = NOTES[k.dataset.fw];
     changed();
   });
 
