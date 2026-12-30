@@ -1,6 +1,6 @@
 name: Build IPA
 
-# Updates the latest-build release. If a preview workflow (native-swift, ui-overhaul) has already built and tested the same app files,
+# Updates the latest-build release. If a preview workflow (Branch preview, native-swift) has already built and tested the same app files,
 # only the release version is stamped onto that IPA. Otherwise, and when started by hand, the app is tested and built here.
 on:
   workflow_dispatch:
@@ -57,7 +57,8 @@ jobs:
           }
           built=""
           found=""
-          for tag in native-swift-preview ui-overhaul-preview; do
+          # ui-overhaul-preview is the older name of branch-preview.
+          for tag in branch-preview ui-overhaul-preview native-swift-preview; do
             if tested "$tag"; then found=$tag; break; fi
           done
           [ -n "$found" ] || build "No preview build fits."

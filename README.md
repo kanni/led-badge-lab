@@ -204,7 +204,7 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 
 ## Build it yourself
 
-**On GitHub:** a push to `main` that changes the app (`App/`, `Tests/`, `project.yml` or `scripts/build_ipa.sh`) puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If a preview build (`native-swift-preview` or `ui-overhaul-preview`) has already built and tested the same app files, that IPA is used. Otherwise the app is tested and built again. In both cases the **Build IPA** run number becomes the patch version (for example, run 42 turns `3.3` into `3.3.42`), so clients that only compare app versions can see updates. You can also open **Actions > Build IPA > Run workflow**. Other changes, such as the README, the web page, the Mac app or the workflows, do not start a build. In a private repository, builds use up your included Actions minutes.
+**On GitHub:** a push to `main` that changes the app (`App/`, `Tests/`, `project.yml` or `scripts/build_ipa.sh`) puts `LEDFunctionLab-unsigned.ipa` under **Releases > Latest build**. If a work branch has already built and tested the same app files (see **For developers**), that IPA is used. Otherwise the app is tested and built again. In both cases the **Build IPA** run number becomes the patch version (for example, run 42 turns `3.3` into `3.3.42`), so clients that only compare app versions can see updates. You can also open **Actions > Build IPA > Run workflow**. Other changes, such as the README, the web page, the Mac app or the workflows, do not start a build. In a private repository, builds use up your included Actions minutes.
 
 **GitHub Pages:** Set **Settings → Pages → Source** to **GitHub Actions**. The **Publish homepage and app source** workflow publishes `docs/` with `altstore.json` generated from the latest released IPA after successful main builds and homepage changes. Run it manually to publish an existing release without rebuilding.
 
@@ -220,7 +220,7 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 - `App/Sources/App/Features.swift` lists the tabs, and `App/Sources/Create/Kinds` the kinds of layer; a tab or a kind is added or left out there.
 - `App/Sources/Components` holds the keys, lamps, faders, displays, the tab bar and the top bar that the screens are built from; `-demo components` shows them all on one screen. No screen uses system lists, sliders or switches.
 - `design/wireframes` draws quick wireframes of screens from a short description in `screens.py`: `python3 wire.py out && node render.js out/sheet.html out/sheet.png`.
-- A push to a branch named in `.github/workflows/ui-overhaul.yml` builds and tests the app, takes the simulator screenshots, and puts both in the `ui-overhaul-preview` prerelease.
+- A push to a `claude/...` branch that changes the app starts **Branch preview**: it builds and tests the app, takes the simulator screenshots, and puts the IPA and the screenshots in the `branch-preview` prerelease. Merge such a branch into `main` without further changes to the app files and **Build IPA** reuses that tested IPA instead of building again.
 - The Mac app compiles the files of `Components` that `Mac/project.yml` lists, so those must also build for macOS.
 - `App/Doom` holds the Doom engine, in C, and `LabDoom.c`, which runs it on its own thread and hands its pictures to `App/Sources/Live/DoomFeed.swift`. The engine can not be started twice in one run of the app.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.

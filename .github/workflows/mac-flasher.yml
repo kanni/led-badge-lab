@@ -9,7 +9,7 @@ name: Mac flasher
 on:
   workflow_dispatch:
   push:
-    branches: [claude/nice-keller-xe3mnn, claude/funny-franklin-pytsa5, main]
+    branches: ["claude/**", main]
     paths:
       - "Mac/**"
       # The Mac app compiles these files of the iOS app as well: see the sources in Mac/project.yml.

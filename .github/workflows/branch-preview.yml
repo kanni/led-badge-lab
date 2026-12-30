@@ -1,17 +1,20 @@
-name: Interface overhaul check
+name: Branch preview
 
-# Only for the branch of the interface overhaul (tab bar, layers, component library): builds, tests,
-# takes simulator screenshots and builds the unsigned IPA.
-# It never touches the latest-build release or the previews of other branches.
+# For every work branch (claude/...): builds, tests, takes simulator screenshots and builds the unsigned IPA.
+# It never touches the latest-build release.
 # A commit message with [build-only] stops after compiling the app and the tests, which costs fewer minutes.
-# The IPA and the screenshots also go to one prerelease, ui-overhaul-preview, where a phone can download them.
+# The IPA and the screenshots also go to one prerelease, branch-preview, where a phone can download them.
+# It always holds the newest run of any branch. When such a branch is merged into main with the same app files,
+# Build IPA takes the tested IPA from there and does not build again.
+# A change to this file alone starts no run.
 on:
   push:
-    branches: [claude/funny-franklin-pytsa5]
-    paths: ["App/**", "Tests/**", "project.yml", "scripts/**", ".github/workflows/ui-overhaul.yml"]
+    branches: ["claude/**"]
+    paths: ["App/**", "Tests/**", "project.yml", "scripts/**"]
 
+# One run for each branch; a newer push replaces the older run.
 concurrency:
-  group: ui-overhaul
+  group: branch-preview-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -21,7 +24,7 @@ jobs:
   check:
     runs-on: xcode-27
     permissions:
-      contents: write # Only for the ui-overhaul-preview prerelease.
+      contents: write # Only for the branch-preview prerelease.
     # The screenshots alone take about 20 minutes.
     timeout-minutes: 35
     env:
@@ -101,15 +104,15 @@ jobs:
         if: env.BUILD_ONLY != 'true' && steps.app.outcome == 'success'
         run: |
           bash scripts/screenshots.sh "$DD/Build/Products/Debug-iphonesimulator/LEDFunctionLab.app" "$PHONE" "$PAD"
-      - name: Update the ui-overhaul-preview prerelease
+      - name: Update the branch-preview prerelease
         if: always() && env.BUILD_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag=ui-overhaul-preview
-          notes="Preview of the interface overhaul (tab bar, layers, component library), commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Interface overhaul preview" --notes "$notes"
+          tag=branch-preview
+          notes="Preview of the branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Unsigned IPA, install it as the README describes. Tests: ${{ steps.tests.outcome }}."
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Branch preview" --notes "$notes"
           if ls build/shots/*.png >/dev/null 2>&1; then
             (cd build/shots && zip -q /tmp/screenshots.zip *.png)
             gh release upload "$tag" /tmp/screenshots.zip --clobber
