@@ -228,7 +228,5 @@ final class EngineTests: XCTestCase {
         broken.ls[0].v[1] = 0.5
         let jump = PreviewInfo.make(for: broken, frames: Frames.of(broken), loopEnd: FrameRenderer(broken).frame(at: 1))
         XCTAssertEqual(jump.warning, "This jumps when it repeats. Use whole numbers for cycles.")
-        XCTAssertEqual(Editing.adjustSummary(design), "Forward, no symmetry")
-        XCTAssertEqual(Editing.advancedSummary(design), "1 layer, output, time")
     }
 }

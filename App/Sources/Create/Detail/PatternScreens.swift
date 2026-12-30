@@ -1,117 +1,33 @@
 import SwiftUI
 
-/// The second step for a pattern: how it moves and repeats.
-struct PatternAdjustScreen: View {
-    let model: LabModel
-
-    var body: some View {
-        let g = model.design.g
-        Form {
-            Section {
-                if g.still == 0 {
-                    Picker("Movement", selection: Binding(get: { g.mv }, set: { v in
-                        model.edit(named: "Change Movement") { $0.g.mv = v }
-                    })) {
-                        Text("Backward").tag(-1)
-                        Text("Forward").tag(1)
-                        Text("Double").tag(2)
-                        if ![-1, 1, 2].contains(g.mv) {
-                            Text(g.mv == 0 ? "Frozen" : "\(g.mv) repeats").tag(g.mv)
-                        }
-                    }
-                }
-                Picker("Symmetry", selection: Binding(get: { g.sym }, set: { v in
-                    model.edit(named: "Change Symmetry") { $0.g.sym = v }
-                })) {
-                    ForEach(PatternSettings.symmetries.indices, id: \.self) { i in
-                        Text(PatternSettings.symmetries[i]).tag(i)
-                    }
-                }
-                PatternSliders(model: model, controls: [PatternSettings.space[1]])
-            }
-            MakeSection(model: model)
-            Section {
-                Button("Small Random Change") { model.vary() }
-                    .disabled(model.isThinking)
-            }
-        }
-        .navigationTitle("Adjust")
-        .navigationBarTitleDisplayMode(.inline)
-        .editorChrome(model)
-    }
-}
-
-/// Animation or still image, and swapping light and dark. The same for patterns and 3D.
-struct MakeSection: View {
-    let model: LabModel
-
-    var body: some View {
-        Section {
-            Toggle("Still Image", isOn: Binding(get: { model.design.isStill }, set: { v in
-                model.edit(named: "Change Still Image") { $0.isStill = v }
-            }))
-            Toggle("Swap Light and Dark", isOn: Binding(get: { model.design.isInverted }, set: { v in
-                model.edit(named: "Swap Light and Dark") { $0.isInverted = v }
-            }))
-        } footer: {
-            if model.design.isStill {
-                Text("The badge shows one picture. Choose the moment with the slider on the first screen.")
-            }
-        }
-    }
-}
-
-/// The third step for a pattern: its layers, and how the result becomes LEDs.
-struct PatternAdvancedScreen: View {
+/// The details of a pattern: its functions, how their result becomes LEDs, and how it moves.
+struct PatternDetailsScreen: View {
     let model: LabModel
 
     var body: some View {
         let d = model.design
         Form {
-            Section {
-                ForEach(Array(d.ls.indices), id: \.self) { i in
-                    NavigationLink(value: Route.layer(i)) {
-                        LabeledContent {
-                            Text(Editing.layerSummary(d, i))
-                        } label: {
-                            Text("\(i + 1). \(d.ls[i].function.name)")
-                                .foregroundStyle(d.ls[i].on ? .primary : .secondary)
-                        }
-                    }
-                }
-                .onDelete { offsets in
-                    model.edit(named: "Remove Layer") { $0.ls.remove(atOffsets: offsets) }
-                }
-                .onMove { source, destination in
-                    model.edit(named: "Move Layer") { $0.ls.move(fromOffsets: source, toOffset: destination) }
-                }
-                .deleteDisabled(d.ls.count <= 1)
-                Button("Add Layer") {
-                    let used = d.ls.map { $0.f }
-                    let key = ["noise", "wave", "rings", "rays"].first { !used.contains($0) } ?? "custom"
-                    model.edit(named: "Add Layer") { $0.ls.append(Layer(key, op: 0, amt: 0.6)) }
-                    model.path.append(.layer(d.ls.count))
-                }
-                .disabled(d.ls.count >= 6)
-            } header: {
-                Text("Layers")
-            } footer: {
-                Text("Each layer is a function of position and time. They are combined from first to last.")
-            }
-
-            Section {
+            functions(d)
+            PanelSection {
                 SummaryLink(title: "LED Output", summary: Editing.outputSummary(d.g), route: .output)
                 SummaryLink(title: "Signal Scope", summary: "Row \(d.g.row)", route: .scope)
                 SummaryLink(title: "Space", summary: Editing.spaceSummary(d.g), route: .space)
                 SummaryLink(title: "Time", summary: Editing.timeSummary(d), route: .time)
             }
-
-            Section {
+            if d.g.still == 0 {
+                PanelSection {
+                    movement(d.g)
+                }
+            }
+            MakeSection(model: model)
+            PanelSection {
+                Button("Small Random Change") { model.vary() }
+                    .disabled(model.isThinking)
                 NavigationLink("Formula Reference", value: Route.reference)
             }
         }
-        .navigationTitle("Advanced")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("Details")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 EditButton()
@@ -119,10 +35,52 @@ struct PatternAdvancedScreen: View {
         }
         .editorChrome(model)
     }
+
+    private func functions(_ d: Design) -> some View {
+        PanelSection("Functions", note: "Each function gives a value for every place and moment. They are combined from first to last.") {
+            ForEach(Array(d.ls.indices), id: \.self) { i in
+                NavigationLink(value: Route.function(i)) {
+                    LabeledContent {
+                        Text(Editing.layerSummary(d, i))
+                    } label: {
+                        Text("\(i + 1). \(d.ls[i].function.name)")
+                            .foregroundStyle(d.ls[i].on ? Color.primary : Color.secondary)
+                    }
+                }
+            }
+            .onDelete { offsets in
+                model.edit(named: "Remove Function") { $0.ls.remove(atOffsets: offsets) }
+            }
+            .onMove { source, destination in
+                model.edit(named: "Move Function") { $0.ls.move(fromOffsets: source, toOffset: destination) }
+            }
+            .deleteDisabled(d.ls.count <= 1)
+            Button("Add Function") {
+                let used = d.ls.map { $0.f }
+                let key = ["noise", "wave", "rings", "rays"].first { !used.contains($0) } ?? "custom"
+                model.edit(named: "Add Function") { $0.ls.append(Layer(key, op: 0, amt: 0.6)) }
+                model.path.append(.function(d.ls.count))
+            }
+            .disabled(d.ls.count >= 6)
+        }
+    }
+
+    private func movement(_ g: PatternSettings) -> some View {
+        Picker("Movement", selection: Binding(get: { g.mv }, set: { v in
+            model.edit(named: "Change Movement") { $0.g.mv = v }
+        })) {
+            Text("Backward").tag(-1)
+            Text("Forward").tag(1)
+            Text("Double").tag(2)
+            if ![-1, 1, 2].contains(g.mv) {
+                Text(g.mv == 0 ? "Frozen" : "\(g.mv) repeats").tag(g.mv)
+            }
+        }
+    }
 }
 
-/// One layer: its function, its four sliders, how it joins the layers before it, and its formula.
-struct LayerScreen: View {
+/// One function of a pattern: which one, its four sliders, how it joins the functions before it, and its formula.
+struct FunctionScreen: View {
     let model: LabModel
     let index: Int
     @State private var formula: String
@@ -140,13 +98,17 @@ struct LayerScreen: View {
             if index < model.design.ls.count {
                 form(model.design.ls[index])
             } else {
-                ContentUnavailableView("This Layer Is Gone", systemImage: "square.3.layers.3d.slash",
-                                       description: Text("It was removed. Go back to see the layers that are left."))
+                ContentUnavailableView("This Function Is Gone", systemImage: "function",
+                                       description: Text("It was removed. Go back to see the functions that are left."))
             }
         }
-        .navigationTitle(index < model.design.ls.count ? "\(index + 1). \(model.design.ls[index].function.name)" : "Layer")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelScreen(title)
         .editorChrome(model, showsSendBar: !formulaFocused)
+    }
+
+    private var title: String {
+        guard index < model.design.ls.count else { return "Function" }
+        return "Function \(index + 1): \(model.design.ls[index].function.name)"
     }
 
     private func set(_ name: String, _ change: @escaping (inout Layer) -> Void) {
@@ -155,7 +117,7 @@ struct LayerScreen: View {
         }
     }
 
-    /// True if this layer starts the chain, so that its way of combining has nothing to combine with.
+    /// True if this function starts the chain, so that its way of combining has nothing to combine with.
     private func startsChain(_ layers: [Layer]) -> Bool {
         guard layers[index].op != Layer.bend else { return false }
         return !layers[..<index].contains { $0.op != Layer.bend }
@@ -166,7 +128,7 @@ struct LayerScreen: View {
         let function = layer.function
         let layers = model.design.ls
         Form {
-            Section {
+            PanelSection {
                 Picker("Function", selection: Binding(get: { layer.f }, set: { key in
                     set("Change Function") { layer in
                         var next = Layer(key, op: layer.op, amt: layer.amt)
@@ -196,22 +158,23 @@ struct LayerScreen: View {
                     set("Change Combining") { $0.op = op }
                 })) {
                     ForEach(Layer.operations.indices, id: \.self) { i in
-                        Text(Layer.operations[i]).tag(i)
+                        Text(i == Layer.bend ? "Bend the next functions" : Layer.operations[i]).tag(i)
                     }
                 }
-                ValueSlider(model, Control(key: "amt", name: layer.op == Layer.bend ? "Bend Strength" : "Layer Strength",
+                ValueSlider(model, Control(key: "amt", name: layer.op == Layer.bend ? "Bend Strength" : "Function Strength",
                                            low: -2, high: 2, step: 0.05, start: 1),
                             id: "l.\(index).amt", value: layer.amt, text: ValueText.plain(layer.amt)) { d, v in
                     if index < d.ls.count { d.ls[index].amt = v }
                 }
-                Toggle("Layer On", isOn: Binding(get: { layer.on }, set: { on in
-                    set(on ? "Turn Layer On" : "Turn Layer Off") { $0.on = on }
+                Toggle("Function On", isOn: Binding(get: { layer.on }, set: { on in
+                    set(on ? "Turn Function On" : "Turn Function Off") { $0.on = on }
                 }))
             } footer: {
                 if startsChain(layers) && layers.count > 1 && index < layers.count - 1 {
-                    Text("This layer starts the chain, so only “Bend the next layers” changes anything here.")
+                    Text("This function starts the chain, so only “Bend the next functions” changes anything here.")
                 }
             }
+            .panelRow()
 
             Section {
                 TextField("Formula", text: $formula, axis: .vertical)
@@ -221,7 +184,7 @@ struct LayerScreen: View {
                     .autocorrectionDisabled()
                     .keyboardType(.asciiCapable)
                     .focused($formulaFocused)
-                    .accessibilityLabel("Formula of layer \(index + 1)")
+                    .accessibilityLabel("Formula of function \(index + 1)")
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
                             Spacer()
@@ -235,7 +198,7 @@ struct LayerScreen: View {
                 }
                 NavigationLink("Formula Reference", value: Route.reference)
             } header: {
-                Text("Formula")
+                PanelFormHeader(title: "Formula")
             } footer: {
                 if let problem = problem {
                     Label(problem + " The last working formula stays in use.", systemImage: "exclamationmark.triangle.fill")
@@ -244,10 +207,11 @@ struct LayerScreen: View {
                     Text("Values above the level light an LED. The sliders above are a, b, c and d.")
                 }
             }
+            .panelRow()
 
-            Section {
-                Button("Remove Layer", role: .destructive) {
-                    model.edit(named: "Remove Layer") { d in
+            PanelSection {
+                Button("Remove Function", role: .destructive) {
+                    model.edit(named: "Remove Function") { d in
                         if index < d.ls.count && d.ls.count > 1 { d.ls.remove(at: index) }
                     }
                     if !model.path.isEmpty { model.path.removeLast() }
@@ -255,6 +219,7 @@ struct LayerScreen: View {
                 .disabled(layers.count <= 1)
             }
         }
+        .panelForm()
         .onChange(of: layer.src) { _, source in
             // Undo, or another function, changed the formula from outside.
             if source != formula { formula = source }
@@ -280,7 +245,7 @@ struct OutputScreen: View {
     var body: some View {
         let g = model.design.g
         Form {
-            Section {
+            PanelSection("Light an LED When") {
                 Picker("Light an LED When", selection: Binding(get: { g.mode }, set: { v in
                     model.edit(named: "Change LED Output") { $0.g.mode = v }
                 })) {
@@ -290,17 +255,15 @@ struct OutputScreen: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-            } header: {
-                Text("Light an LED When")
             }
-            Section {
+            PanelSection {
                 PatternSliders(model: model, controls: PatternSettings.output.filter { control in
                     (control.key != "w" || g.usesBandWidth) && (control.key != "k" || g.mode == 2)
                 })
             }
         }
-        .navigationTitle("LED Output")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("LED Output")
         .editorChrome(model)
     }
 }
@@ -310,12 +273,12 @@ struct SpaceScreen: View {
 
     var body: some View {
         Form {
-            Section {
+            PanelSection {
                 PatternSliders(model: model, controls: PatternSettings.space)
             }
         }
-        .navigationTitle("Space")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("Space")
         .editorChrome(model)
     }
 }
@@ -350,9 +313,10 @@ struct TimeScreen: View {
                     Text("One loop takes \(d.loopText) seconds on the badge. The preview plays at the same speed.")
                 }
             }
+            .panelRow()
         }
-        .navigationTitle("Time")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("Time")
         .editorChrome(model)
     }
 }
@@ -364,16 +328,16 @@ struct ReferenceScreen: View {
         ("u, v", "The same, scaled to -1 to 1"),
         ("r, th", "Distance and angle from the centre"),
         ("t", "Time, 0 to 1 over the loop. Use tau*t with whole multiples for a clean loop"),
-        ("a, b, c, d", "The four sliders of the layer"),
+        ("a, b, c, d", "The four sliders of the function"),
         ("pi, tau", "3.14159 and 6.28318")
     ]
 
     var body: some View {
         List {
-            Section {
+            PanelSection {
                 Text("Write any expression. Values above the level light an LED, and most functions swing between -1 and 1.")
             }
-            Section("Variables") {
+            PanelSection("Variables") {
                 ForEach(variables, id: \.0) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.0).font(.body.monospaced())
@@ -382,11 +346,11 @@ struct ReferenceScreen: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            Section("Operators") {
+            PanelSection("Operators") {
                 Text("+ - * / % ^ < > <= >= == != && || ! ?:")
                     .font(.body.monospaced())
             }
-            Section("Functions") {
+            PanelSection("Functions") {
                 Text(FormulaFunctions.names.joined(separator: ", "))
                     .font(.body.monospaced())
                 Text("noise(x, y, z, p) repeats every p steps of z.")
@@ -395,8 +359,8 @@ struct ReferenceScreen: View {
                 Text("wav(p) is the wave drawn on the main screen. It repeats every 1 of p and swings between -1 and 1.")
             }
         }
-        .navigationTitle("Formula Reference")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("Formula Reference")
         .textSelection(.enabled)
     }
 }

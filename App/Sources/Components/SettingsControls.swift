@@ -181,28 +181,45 @@ struct IconDesignKey: View {
     }
 }
 
-/// Two keys of which one is lit: the firmware of the badge.
-struct FirmwareKeys: View {
-    let firmware: Firmware
-    let choose: (Firmware) -> Void
+/// One thing that is on or off, with a sentence about it and a key with a lamp that switches it.
+struct PanelSwitchRow: View {
+    /// As the panel letters it.
+    let title: String
+    /// As VoiceOver says it.
+    let name: String
+    let note: String
+    let isOn: Bool
+    let action: (Bool) -> Void
     @Environment(\.ledTint) private var tint
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        HStack(spacing: Panel.keySpacing) {
-            key("ORIGINAL", name: "Original Firmware", value: .original)
-            key("CUSTOM", name: "Custom Firmware", value: .lean)
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Panel.text(11))
+                    .foregroundStyle(Panel.label)
+                    .lineLimit(1)
+                Text(note)
+                    .font(Panel.text(11, weight: .regular))
+                    .foregroundStyle(Panel.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(isEnabled ? 1 : 0.38)
+            .accessibilityHidden(true)
+            key
+                .frame(width: 76, height: 40)
         }
-        .frame(height: 44)
     }
 
-    private func key(_ title: String, name: String, value: Firmware) -> some View {
-        let isOn: Bool = firmware == value
-        return Button {
-            choose(value)
+    private var key: some View {
+        Button {
+            action(!isOn)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 PanelLamp(isOn: isOn)
-                Text(title)
+                Text(isOn ? "ON" : "OFF")
                     .font(Panel.text(11))
                     .foregroundStyle(isOn ? Panel.lit(tint) : Panel.label)
                     .lineLimit(1)
@@ -210,45 +227,33 @@ struct FirmwareKeys: View {
         }
         .buttonStyle(PanelKeyStyle(isLit: isOn))
         .accessibilityLabel(Text(name))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityValue(Text(isOn ? "On" : "Off"))
+        .accessibilityHint(Text(note))
+        .accessibilityAddTraits(.isToggle)
         .accessibilityShowsLargeContentViewer {
-            Text(name)
+            Text(name + (isOn ? " On" : " Off"))
         }
     }
 }
 
-/// Two keys of which one is lit: how fast to send.
-struct SendingKeys: View {
-    let careful: Bool
-    let choose: (Bool) -> Void
-    @Environment(\.ledTint) private var tint
+/// The lettering of a key that opens a further screen: its name, and an arrow at the right edge.
+/// The label of a navigation link with `PanelKeyStyle`.
+struct PanelLinkLabel: View {
+    let title: String
 
     var body: some View {
-        HStack(spacing: Panel.keySpacing) {
-            key("FAST", name: "Fast", value: false)
-            key("CAREFUL", name: "Careful", value: true)
+        HStack(spacing: 6) {
+            Text(title)
+                .font(Panel.text(11))
+                .foregroundStyle(Panel.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Panel.dim)
+                .accessibilityHidden(true)
         }
-        .frame(height: 44)
-    }
-
-    private func key(_ title: String, name: String, value: Bool) -> some View {
-        let isOn: Bool = careful == value
-        return Button {
-            choose(value)
-        } label: {
-            HStack(spacing: 8) {
-                PanelLamp(isOn: isOn)
-                Text(title)
-                    .font(Panel.text(11))
-                    .foregroundStyle(isOn ? Panel.lit(tint) : Panel.label)
-                    .lineLimit(1)
-            }
-        }
-        .buttonStyle(PanelKeyStyle(isLit: isOn))
-        .accessibilityLabel(Text(name))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer {
-            Text(name)
-        }
+        .padding(.horizontal, 10)
     }
 }

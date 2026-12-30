@@ -12,6 +12,22 @@ enum LiveSource: String, CaseIterable {
     case doom
 }
 
+/// A source that makes its own pictures, such as a game. The controller knows no more of it than this.
+protocol LiveFeed: AnyObject {
+    /// Called with each new picture: as greys for the badge, and as the display shows it.
+    var onImage: ((GreyImage, CGImage?) -> Void)? { get set }
+    /// Called when `message` has changed.
+    var onMessage: (() -> Void)? { get set }
+    /// Called when the source asks to leave the Live screen.
+    var onQuit: (() -> Void)? { get set }
+    /// Why there is no picture, in words for the user.
+    var message: String? { get }
+    /// How its picture becomes a frame at first.
+    var startLook: LiveLook { get }
+    func start()
+    func stop()
+}
+
 /// The Live screen's state: the camera, the microphone or the game, how what they give becomes a frame,
 /// and the frame itself.
 /// Each picture, and each step of the line of text, is turned into the 44 x 11 LEDs here, shown in the app
@@ -19,6 +35,8 @@ enum LiveSource: String, CaseIterable {
 @Observable
 final class LiveController {
     private(set) var source = LiveSource.camera
+    /// The sources that are switched on, in their order. Changed with `follow`.
+    private(set) var availableSources: [LiveSource] = LiveSource.allCases
     /// How spoken words are lettered. Changed with `editSubtitles`.
     private(set) var subtitleLook = SubtitleLook()
     /// The end of what was said, for the display.
@@ -27,13 +45,11 @@ final class LiveController {
     private(set) var language = ""
     private(set) var languages: [String] = []
 
-    /// How the camera's picture becomes a frame, and how the game's does. Changed with `edit`.
+    /// How the camera's picture becomes a frame, and how that of each feed does. Changed with `edit`.
     private var cameraLook = LiveLook()
-    private var gameLook = DoomPicture.startLook
-    /// The one of the two that is in use.
-    var look: LiveLook { source == .doom ? gameLook : cameraLook }
-    /// The game: its files, and whether it runs.
-    private(set) var game = DoomFeed.Status()
+    private var feedLooks: [LiveSource: LiveLook] = [:]
+    /// The one that is in use.
+    var look: LiveLook { feedLooks[source] ?? cameraLook }
     /// What the badge shows now.
     private(set) var shades: Shades = Shade.dark
     /// The picture of the camera or of the game for the display, and its size in pixels.
@@ -48,9 +64,12 @@ final class LiveController {
     private(set) var isRunning = false
 
     @ObservationIgnored weak var send: SendController?
-    /// Called when the player chose Quit Game in Doom's own menu.
+    /// Called when a source asks to leave the Live screen, as the game does from its own menu.
     @ObservationIgnored var onQuitGame: (() -> Void)?
-    @ObservationIgnored private let doom = DoomFeed()
+    /// The game. Its keys and its files are reached through it.
+    @ObservationIgnored let doom = DoomFeed()
+    /// The sources that make their own pictures.
+    @ObservationIgnored private var feeds: [LiveSource: LiveFeed] = [:]
     @ObservationIgnored private let camera = CameraFeed()
     @ObservationIgnored private var last = GreyImage()
     @ObservationIgnored private let speech = SpeechFeed()
@@ -76,13 +95,22 @@ final class LiveController {
             guard let self = self, self.source == .camera else { return }
             if self.problem != text { self.problem = text }
         }
-        doom.onImage = { [weak self] grey, colour in
-            self?.take(grey, ofGame: colour)
+        adopt(doom, for: .doom)
+    }
+
+    /// Takes a source that makes its own pictures.
+    private func adopt(_ feed: LiveFeed, for origin: LiveSource) {
+        feeds[origin] = feed
+        feedLooks[origin] = feed.startLook
+        feed.onImage = { [weak self] grey, picture in
+            self?.take(grey, picture: picture, from: origin)
         }
-        doom.onStatus = { [weak self] in
-            self?.followGame()
+        feed.onMessage = { [weak self, weak feed] in
+            guard let self = self, self.source == origin else { return }
+            let text: String? = feed?.message
+            if self.problem != text { self.problem = text }
         }
-        doom.onQuit = { [weak self] in
+        feed.onQuit = { [weak self] in
             self?.onQuitGame?()
         }
     }
@@ -120,21 +148,53 @@ final class LiveController {
         }
     }
 
-    /// Changes what the badge shows. A connection to the badge stays.
+    /// Changes what the badge shows. A connection to the badge stays. A source that is switched off is not taken.
     func setSource(_ next: LiveSource) {
-        guard next != source else { return }
+        guard next != source, availableSources.contains(next) else { return }
         if isRunning && !isResting { stopSource() }
         source = next
-        problem = nil
+        problem = feeds[next]?.message
         // The picture of the source before is not this one's.
         picture = nil
         last = GreyImage()
         isFrozen = false
-        if next == .doom { followGame() }
         if isRunning && !isResting { startSource() }
     }
 
+    /// The modes that are switched off, by the ids in `AppModes`. A source that is off can not be chosen,
+    /// and when it is the one that shows, the first that is on takes its place.
+    func follow(disabled: Set<String>) {
+        let next: [LiveSource] = LiveSources.all.filter { !disabled.contains($0.mode) }.map { $0.source }
+        guard next != availableSources else { return }
+        let wasOn: Bool = availableSources.contains(source)
+        availableSources = next
+        if next.contains(source) {
+            guard !wasOn else { return }
+            problem = feeds[source]?.message
+            if isRunning && !isResting { startSource() }
+        } else if let first = next.first {
+            setSource(first)
+        } else {
+            if isRunning && !isResting { stopSource() }
+            picture = nil
+            last = GreyImage()
+            isFrozen = false
+            shades = Shade.dark
+            problem = LiveController.nothingOn
+        }
+    }
+
+    private static let nothingOn = "Every source of Live is switched off. Switch one on in Settings."
+
     private func startSource() {
+        guard availableSources.contains(source) else {
+            if problem != LiveController.nothingOn { problem = LiveController.nothingOn }
+            return
+        }
+        if let feed = feeds[source] {
+            feed.start()
+            return
+        }
         switch source {
         case .camera:
             camera.start(front: usesFront)
@@ -157,15 +217,16 @@ final class LiveController {
             // In the common modes, so that the line keeps moving while a finger is on a knob.
             RunLoop.main.add(timer, forMode: .common)
             clock = timer
-        case .doom:
-            doom.start()
+        default:
+            // A source with a feed of its own was started above.
+            break
         }
     }
 
     private func stopSource() {
         camera.stop()
         speech.stop()
-        doom.stop()
+        for feed in feeds.values { feed.stop() }
         clock?.invalidate()
         clock = nil
     }
@@ -229,8 +290,8 @@ final class LiveController {
         var next = look
         change(&next)
         guard next != look else { return }
-        if source == .doom {
-            gameLook = next
+        if feeds[source] != nil {
+            feedLooks[source] = next
         } else {
             cameraLook = next
         }
@@ -269,43 +330,10 @@ final class LiveController {
         send?.showLive(next)
     }
 
-    // MARK: Doom
+    // MARK: Feeds
 
-    /// The keys of the game. They do nothing while another source shows.
-    func press(_ key: DoomFeed.Key, _ down: Bool) {
-        guard source == .doom || !down else { return }
-        doom.press(key, down)
-    }
-
-    func pressWeapon(_ down: Bool) {
-        guard source == .doom || !down else { return }
-        doom.pressWeapon(down)
-    }
-
-    /// Chooses the game file to play. Returns nil, or a note for the user.
-    func chooseGame(_ name: String) -> String? {
-        doom.choose(name)
-    }
-
-    /// Takes a game file from elsewhere into the app. Returns nil, or what is wrong with it.
-    func addGame(from url: URL) -> String? {
-        doom.add(from: url)
-    }
-
-    /// Looks for game files that were put into the app's folder with the Files app.
-    func findGames() {
-        doom.refresh()
-    }
-
-    private func followGame() {
-        let next: DoomFeed.Status = doom.status
-        if next != game { game = next }
-        guard source == .doom else { return }
-        if problem != next.message { problem = next.message }
-    }
-
-    private func take(_ image: GreyImage, ofGame colour: CGImage?) {
-        guard isRunning, source == .doom, !image.isEmpty else { return }
+    private func take(_ image: GreyImage, picture colour: CGImage?, from origin: LiveSource) {
+        guard isRunning, source == origin, !image.isEmpty else { return }
         last = image
         if pictureWidth != image.width { pictureWidth = image.width }
         if pictureHeight != image.height { pictureHeight = image.height }

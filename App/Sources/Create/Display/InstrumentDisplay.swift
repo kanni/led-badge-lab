@@ -1,11 +1,5 @@
 import SwiftUI
 
-/// What a control is being set to, shown large on the display while it is turned.
-struct Readout: Equatable {
-    var title: String
-    var value: String
-}
-
 /// The glass: the field on top (the same columns as the badge above it), below it the curve with the level line.
 /// A finger on the curve shapes it; the tag in the gutter at the right edge moves the level.
 /// Custom, because no system control shows or edits a wave.
@@ -29,7 +23,7 @@ struct InstrumentDisplay: View {
     var body: some View {
         // Read here, so that the display is redrawn when the design changes while the loop stands still.
         let design: Design = model.design
-        let litPercent: Int = model.info.litPercent
+        let litPercent: Int = model.layerLitPercent
         let paused: Bool = !model.isAnimating || scenePhase != .active
         GeometryReader { proxy in
             glassView(layout: DisplayLayout(size: proxy.size), design: design, litPercent: litPercent, paused: paused)

@@ -139,38 +139,6 @@ enum Editing {
 
     static let movements = ["Backward", "Frozen", "Forward", "Double"]
 
-    static func backgroundName(_ key: String) -> String {
-        key.isEmpty ? "None" : key == "mine" ? "My pattern" : key
-    }
-
-    static func adjustSummary(_ d: Design) -> String {
-        if d.isText {
-            return list([d.x.gap == 0 ? "normal spacing" : "spacing +\(d.x.gap)",
-                         d.x.wide ? "double width" : nil,
-                         d.x.inv ? "swapped" : nil])
-        }
-        if d.isSolid {
-            let o = d.o
-            return list([o.num > 1 ? "\(o.num) copies" : "1 copy",
-                         o.bg.isEmpty ? "no background" : "on " + backgroundName(o.bg),
-                         o.still != 0 ? "still" : nil])
-        }
-        let g = d.g
-        var movement = "Still"
-        if g.still == 0 {
-            movement = (g.mv < -1 || g.mv > 2) ? "\(g.mv) repeats" : movements[g.mv + 1]
-        }
-        return list([movement,
-                     g.sym != 0 ? PatternSettings.symmetries[g.sym].lowercased() : "no symmetry",
-                     g.inv ? "swapped" : nil])
-    }
-
-    static func advancedSummary(_ d: Design) -> String {
-        if d.isSolid { return "Angle, movement, look" }
-        let plural = d.ls.count > 1 ? "s" : ""
-        return "\(d.ls.count) layer\(plural), output, time"
-    }
-
     static func layerSummary(_ d: Design, _ index: Int) -> String {
         guard index < d.ls.count else { return "" }
         let l = d.ls[index]
@@ -233,6 +201,28 @@ struct PreviewInfo: Equatable {
         let name = design.name.isEmpty ? (design.isSolid ? design.o.solid.name : "My pattern") : design.name
         let length = design.isStill ? "still image" : design.loopText + " s loop"
         info.text = "\(name) · \(length) · \(percent)% lit"
+        return info
+    }
+
+    /// One layer alone is described as its design. Several are described together.
+    static func make(for composition: Composition, frames: [Frame], loopEnd: Frame?) -> PreviewInfo {
+        if let only = composition.only { return make(for: only, frames: frames, loopEnd: loopEnd) }
+        let percent = Int(JS.round(Frames.share(frames) * 100))
+        var info = PreviewInfo()
+        info.litPercent = percent
+        let shown = composition.visible
+        let total = composition.frameCount
+        if let warning = shown.first(where: { $0.isText }).flatMap({ text(for: $0).warning }) {
+            info.warning = warning
+        } else if shown.contains(where: { $0.isText && !$0.isStill && $0.frameCount > total }) {
+            // The loop is shorter than the text's own, so the text is shown in larger steps.
+            info.warning = "The text is too long to move smoothly among layers. Shorten it."
+        } else if percent < 2 {
+            info.warning = "Almost dark. Make a layer larger or brighter."
+        }
+        let name = composition.name.isEmpty ? "My design" : composition.name
+        let length = composition.isStill ? "still image" : composition.loopText + " s loop"
+        info.text = "\(name) · \(composition.layers.count) layers · \(length) · \(percent)% lit"
         return info
     }
 

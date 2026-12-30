@@ -15,9 +15,26 @@ struct LEDLabApp: App {
         _model = State(initialValue: LabModel())
     }
 
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if Demo.showsGallery {
+            NavigationStack {
+                ComponentGallery()
+            }
+            .environment(\.ledTint, model.ledTint)
+            .preferredColorScheme(.dark)
+        } else {
+            RootView(model: model)
+        }
+        #else
+        RootView(model: model)
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView(model: model)
+            root
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.saveNow() }

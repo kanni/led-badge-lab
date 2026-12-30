@@ -1,6 +1,47 @@
 import SwiftUI
 import UIKit
 
+/// One knob as it stands now: what it is called, what it shows and the range it turns through.
+struct KnobReading {
+    var title = ""
+    /// The value as the panel letters it.
+    var text = ""
+    /// The value as VoiceOver says it.
+    var spoken = ""
+    var value = 0.0
+    var low = 0.0
+    var high = 1.0
+    var step = 1.0
+    /// Where a double tap puts it. Nil when the control has no natural start.
+    var reset: Double?
+    /// Whether each step is felt as a tick.
+    var clicks = false
+    /// Marks around the knob. 0 for none.
+    var tickCount = 0
+    var showsArc = true
+    /// The key that joins the changes of one drag into one step for Undo.
+    var editKey = ""
+    var editName = "Change"
+
+    var fraction: Double {
+        guard high > low else { return 0 }
+        return min(max((value - low) / (high - low), 0), 1)
+    }
+
+    /// The nearest value the control can take.
+    func snapped(_ raw: Double) -> Double {
+        let stepped: Double = low + ((raw - low) / step).rounded() * step
+        return JS.fixed(min(max(stepped, low), high), 4)
+    }
+
+    /// How far one swipe of VoiceOver moves it.
+    var nudge: Double {
+        let steps: Double = (high - low) / step
+        if steps <= 24 { return step }
+        return max(step, ((high - low) / 20 / step).rounded() * step)
+    }
+}
+
 /// The taps a knob gives to the finger. The generators are made when a knob is first touched.
 final class KnobHaptics {
     private var selection: UISelectionFeedbackGenerator?
@@ -286,26 +327,5 @@ struct KnobTicks: Shape {
             path.addLine(to: CGPoint(x: center.x + outer * dx, y: center.y + outer * dy))
         }
         return path
-    }
-}
-
-/// The knobs of the current kind in their recessed box: five for a pattern and a 3D shape, four or three for a text.
-struct KnobRow: View {
-    let model: LabModel
-    let state: PanelState
-    var knobSize: CGFloat = 52
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(PanelKnobs.knobs(for: model.design)) { knob in
-                Knob(reading: PanelKnobs.reading(knob, model: model, state: state), size: knobSize,
-                     onTouch: { active in PanelKnobs.touch(knob, active: active, model: model, state: state) },
-                     onChange: { value in PanelKnobs.set(knob, to: value, model: model, state: state) })
-            }
-        }
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
-        .padding(.bottom, 5)
-        .panelWell()
     }
 }

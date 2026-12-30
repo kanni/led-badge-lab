@@ -6,6 +6,18 @@ struct Preset: Identifiable {
     let design: Design
 
     var id: String { design.kind.rawValue + ":" + name }
+
+    /// Whether a layer looks like this preset. A text preset is a style, whatever the text says,
+    /// and a 3D preset that brings a pattern behind it is matched by its shape: the pattern is a layer of its own.
+    func matches(_ layer: Design) -> Bool {
+        var mine = design
+        if mine.isText { mine.x.text = layer.x.text }
+        if mine.isSolid && layer.o.bg.isEmpty {
+            mine.o.bg = ""
+            mine.o.soft = nil
+        }
+        return mine.sameLook(as: layer)
+    }
 }
 
 enum Presets {

@@ -250,7 +250,9 @@ struct TextTape: View {
 
     /// The tape at one moment of the loop.
     private func picture(layout: TapeLayout, strip: TapeStrip, frameCount: Int, date: Date) -> some View {
-        let window: Range<Int>? = strip.shown(phase: model.phase(at: date), frameCount: frameCount)
+        // Among several layers the text may run through its own loop more than once.
+        let phase: Double = model.art.phase(ofLayer: model.selectedLayer, at: model.phase(at: date))
+        let window: Range<Int>? = strip.shown(phase: phase, frameCount: frameCount)
         let painter = TapePainter(strip: strip, layout: layout, tint: tint, window: window)
         return Canvas { context, _ in
             painter.draw(in: &context)
@@ -326,6 +328,8 @@ struct TextDisplay: View {
             if !wanted && isFocused { isFocused = false }
         }
         .onDisappear {
+            // Another tab or another layer took the place of the display: the keyboard goes with it.
+            isFocused = false
             if let state = state, state.isTyping { state.isTyping = false }
         }
     }
@@ -348,7 +352,7 @@ struct TextDisplay: View {
         }
     }
 
-    /// As on the earlier first screen: up to four lines, and a new line in the text is kept.
+    /// Up to four lines, and a new line in the text is kept.
     private var field: some View {
         let lines: ClosedRange<Int> = isFocused ? 1...4 : 1...2
         let prompt: Text = Text("Type your text").foregroundColor(Panel.dim)

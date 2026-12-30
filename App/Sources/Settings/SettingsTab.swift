@@ -1,17 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// What is set once and then left alone: the one colour, the design of the app icon and how to send.
+/// The Settings tab: the one colour, the design of the app icon, the badge, how to send,
+/// which modes the app shows, and what there is to read about the app.
 /// The colour drives the LEDs, every light of the panel and the colour of the app icon.
 ///
 /// The system knows which app icon is in use, so nothing about it is stored. Nothing is changed when
 /// this screen opens: the icon only follows from the next change of the colour or the design, because
 /// the system shows a message each time.
-struct SettingsSheet: View {
+struct SettingsTab: View {
     let model: LabModel
-    @Environment(\.dismiss) private var dismiss
-    // Opens in full. Pulled down to half, it shows the preview in the chosen colour.
-    @State private var detent = PresentationDetent.large
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The design of the icon that is wanted. It follows the system when the screen opens.
     @State private var design = AppIconChoice.main.design
@@ -24,29 +23,28 @@ struct SettingsSheet: View {
     @State private var isSwitching = false
     @State private var hasFailed = false
 
+    init(model: LabModel) {
+        self.model = model
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .frame(height: 40)
-                .padding(.horizontal, 10)
-                .padding(.top, 18)
-                .padding(.bottom, 8)
-            Rectangle()
-                .fill(Color.black.opacity(0.6))
-                .frame(height: 1)
-            ScrollView {
-                groups
-                    .frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity)
+        NavigationStack {
+            VStack(spacing: 0) {
+                // The badge in the chosen colour.
+                PreviewPanel(model: model, isActive: scenePhase == .active && model.tab == .settings, maxWidth: 300)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 8)
+                PanelLine()
+                ScrollView {
+                    groups
+                        .frame(maxWidth: 520)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 14)
+                }
             }
+            .panelScreen("Settings")
         }
-        .background(Panel.background.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
-        .presentationDetents([.medium, .large], selection: $detent)
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Panel.background)
         .onAppear {
             guard !hasLoaded else { return }
             hasLoaded = true
@@ -58,34 +56,6 @@ struct SettingsSheet: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("The system did not accept the new icon. Try again in a moment.")
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: Panel.keySpacing) {
-            Text("SETTINGS")
-                .font(Panel.text(12))
-                .foregroundStyle(Panel.label)
-                .lineLimit(1)
-                .accessibilityLabel(Text("Settings"))
-                .accessibilityAddTraits(.isHeader)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-            Button {
-                dismiss()
-            } label: {
-                Text("DONE")
-                    .font(Panel.text(11))
-                    .foregroundStyle(Panel.label)
-                    .lineLimit(1)
-                    .padding(.horizontal, 4)
-            }
-            .buttonStyle(PanelKeyStyle())
-            .frame(width: 64)
-            .accessibilityLabel(Text("Done"))
-            .accessibilityShowsLargeContentViewer {
-                Text("Done")
-            }
         }
     }
 
@@ -103,15 +73,102 @@ struct SettingsSheet: View {
                 .disabled(!canSwitch)
             }
             SettingsGroup(title: "BADGE", name: "Badge", note: firmwareNote) {
-                FirmwareKeys(firmware: model.firmware) { value in
+                ChoiceKeys(options: firmwareOptions, selected: model.firmware, showsLamp: true) { value in
                     model.setFirmware(value)
                 }
+                .frame(height: 44)
             }
             SettingsGroup(title: "SENDING", name: "Sending", note: Text("Careful is slower. Use it if the badge shows garbled frames.")) {
-                SendingKeys(careful: model.careful) { value in
+                ChoiceKeys(options: sendingOptions, selected: model.careful, showsLamp: true) { value in
                     model.setCareful(value)
                 }
+                .frame(height: 44)
             }
+            SettingsGroup(title: "MODES", name: "Modes", note: Text("A mode that is off shows nowhere in the app. Live needs the custom firmware.")) {
+                modes
+            }
+            SettingsGroup(title: "ABOUT", name: "About", note: Text(versionText)) {
+                about
+            }
+        }
+    }
+
+    private var firmwareOptions: [ChoiceOption<Firmware>] {
+        [ChoiceOption(value: Firmware.original, title: "ORIGINAL", name: "Original Firmware"),
+         ChoiceOption(value: Firmware.lean, title: "CUSTOM", name: "Custom Firmware")]
+    }
+
+    private var sendingOptions: [ChoiceOption<Bool>] {
+        [ChoiceOption(value: false, title: "FAST", name: "Fast"),
+         ChoiceOption(value: true, title: "CAREFUL", name: "Careful")]
+    }
+
+    // MARK: Modes
+
+    /// The modes that are a source of the Live tab.
+    private static let liveSources: [String] = [AppModes.camera, AppModes.subtitles, AppModes.doom]
+
+    private var modes: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(AppModes.all) { mode in
+                PanelSwitchRow(title: mode.title, name: mode.name, note: mode.note, isOn: model.isEnabled(mode.id)) { on in
+                    model.setMode(mode.id, enabled: on)
+                }
+                .disabled(!canSwitchMode(mode.id))
+            }
+        }
+    }
+
+    /// The sources of Live can only be switched while Live itself is on, and one of them stays on.
+    private func canSwitchMode(_ id: String) -> Bool {
+        guard SettingsTab.liveSources.contains(id) else { return true }
+        guard model.isEnabled(AppModes.live) else { return false }
+        guard model.isEnabled(id) else { return true }
+        let on: [String] = SettingsTab.liveSources.filter { model.isEnabled($0) }
+        return on.count > 1
+    }
+
+    // MARK: About
+
+    private var versionText: String {
+        let info: [String: Any] = Bundle.main.infoDictionary ?? [:]
+        let version: String = info["CFBundleShortVersionString"] as? String ?? ""
+        let build: String = info["CFBundleVersion"] as? String ?? ""
+        return "LED Lab \(version) (\(build))"
+    }
+
+    private static let hasDoomLicense: Bool = !LicenseScreen.text(of: "DoomLicense").isEmpty
+
+    private var about: some View {
+        VStack(spacing: Panel.keySpacing) {
+            NavigationLink {
+                FontLicensesScreen()
+            } label: {
+                PanelLinkLabel(title: "FONT LICENSES")
+            }
+            .buttonStyle(PanelKeyStyle())
+            .frame(height: 44)
+            .accessibilityLabel(Text("Font Licenses"))
+            // The licence of the game comes with the app as a text file.
+            if SettingsTab.hasDoomLicense {
+                NavigationLink {
+                    LicenseScreen(title: "Doom License", resource: "DoomLicense")
+                } label: {
+                    PanelLinkLabel(title: "DOOM LICENSE")
+                }
+                .buttonStyle(PanelKeyStyle())
+                .frame(height: 44)
+                .accessibilityLabel(Text("Doom License"))
+            }
+            NavigationLink {
+                ComponentGallery()
+            } label: {
+                PanelLinkLabel(title: "COMPONENTS")
+            }
+            .buttonStyle(PanelKeyStyle())
+            .frame(height: 44)
+            .accessibilityLabel(Text("Components"))
+            .accessibilityHint(Text("Shows every control the app is drawn with"))
         }
     }
 

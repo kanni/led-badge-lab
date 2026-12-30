@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import GameController
+import Observation
 
 /// Doom as a stream of pictures, and the game files it plays.
 ///
@@ -9,7 +10,11 @@ import GameController
 ///
 /// The game can only be started once while the app runs: it keeps what it knows in fixed places and
 /// can not be set back. Leaving the Live screen pauses it, and coming back goes on where it was.
-final class DoomFeed {
+///
+/// Together with `DoomKeys.swift` this is all of the app that knows the game. `LiveController` holds it
+/// as one of its feeds.
+@Observable
+final class DoomFeed: LiveFeed {
     enum Phase: Equatable {
         /// No game file has been chosen, or the chosen one can not be played.
         case needsFile
@@ -32,26 +37,28 @@ final class DoomFeed {
     }
 
     /// Called with each new picture: as greys for the badge, and in colour for the display.
-    var onImage: ((GreyImage, CGImage?) -> Void)?
-    /// Called when `status` has changed.
-    var onStatus: (() -> Void)?
+    @ObservationIgnored var onImage: ((GreyImage, CGImage?) -> Void)?
+    /// Called when `message` has changed.
+    @ObservationIgnored var onMessage: (() -> Void)?
     /// Called when the player chose Quit Game in the game's own menu.
-    var onQuit: (() -> Void)?
+    @ObservationIgnored var onQuit: (() -> Void)?
 
     private(set) var status = Status()
+    var message: String? { status.message }
+    var startLook: LiveLook { DoomPicture.startLook }
 
     /// Pictures a second, at most. The badge does not get more through.
     static let rate = 30.0
 
-    private var timer: Timer?
-    private var pixels = [UInt32](repeating: 0, count: DoomPicture.width * DoomPicture.height)
-    private var pictureNumber: UInt32 = 0
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var pixels = [UInt32](repeating: 0, count: DoomPicture.width * DoomPicture.height)
+    @ObservationIgnored private var pictureNumber: UInt32 = 0
     /// The keys a game controller holds down, so that it only lets go of its own.
-    private var controllerKeys = Set<UInt8>()
-    private var controllerWeapon = false
+    @ObservationIgnored private var controllerKeys = Set<UInt8>()
+    @ObservationIgnored private var controllerWeapon = false
     /// The weapon the WEAPON key chose last, 1 to 7, and whether its key is down.
-    private var weapon = 2
-    private var weaponKey: UInt8?
+    @ObservationIgnored private var weapon = 2
+    @ObservationIgnored private var weaponKey: UInt8?
 
     private var chosen: String? {
         get { UserDefaults.standard.string(forKey: "doomFile") }
@@ -203,8 +210,9 @@ final class DoomFeed {
 
     private func set(_ next: Status) {
         guard next != status else { return }
+        let changed: Bool = next.message != status.message
         status = next
-        onStatus?()
+        if changed { onMessage?() }
     }
 
     private static func image(_ pixels: [UInt32]) -> CGImage? {

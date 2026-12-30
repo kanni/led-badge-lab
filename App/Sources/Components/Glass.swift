@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The black glass of a display, as `InstrumentDisplay` draws it: rounded, with one soft reflection
-/// and an edge that catches the light. The displays for 3D and text put their picture on it.
+/// The black glass of a display: rounded, with one soft reflection and an edge that catches the light.
+/// The displays put their picture on it.
 struct ModeGlass<Content: View>: View {
     private let content: Content
 
@@ -38,6 +38,12 @@ struct ModeGlass<Content: View>: View {
                                          startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
             .allowsHitTesting(false)
     }
+}
+
+/// What a control is being set to, shown large on the display while it is turned.
+struct Readout: Equatable {
+    var title: String
+    var value: String
 }
 
 /// The name and value of the knob that is being turned, large on the glass.

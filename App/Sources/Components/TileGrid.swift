@@ -1,41 +1,38 @@
 import SwiftUI
 
-/// The list of one tab. It works out the tiles and which of them is loaded, and gives all of them the same clock.
-struct BrowserList: View {
-    let model: LabModel
-    let tab: BrowserTab
-    let isActive: Bool
-    /// False with Reduce Motion: the tiles show still pictures then.
-    let moves: Bool
-
-    var body: some View {
-        let sections: [BrowserSection] = BrowserCatalog.sections(for: tab, model: model)
-        let loaded: Set<String> = BrowserCatalog.loaded(in: sections, design: model.design)
-        let paused: Bool = !moves || !isActive
-        GeometryReader { proxy in
-            // One clock for all tiles, about eight pictures a second.
-            TimelineView(.animation(minimumInterval: 0.125, paused: paused)) { timeline in
-                BrowserGrid(sections: sections,
-                            loaded: loaded,
-                            width: proxy.size.width,
-                            time: timeline.date.timeIntervalSinceReferenceDate,
-                            moves: moves,
-                            load: { item in BrowserCatalog.load(item.target, into: model) },
-                            manage: { model.sheet = .designs })
-            }
-        }
-    }
+/// One tile of a grid: its name and what its picture is made from.
+struct TileItem: Identifiable {
+    /// Also the key of the tile's frames in `TileClips`.
+    let id: String
+    let name: String
+    /// Called on the main thread for the still picture and away from it for the moving frames.
+    let art: () -> Composition
 }
 
-/// The scrolling grid. Only the tiles on screen exist, so only they are drawn and only their frames are made.
-struct BrowserGrid: View {
-    let sections: [BrowserSection]
+/// A group of tiles with a caption above it.
+struct TileSection: Identifiable {
+    let id: String
+    /// Empty for a group without a caption.
+    let title: String
+    let items: [TileItem]
+}
+
+/// The scrolling grid of every screen where one of several pictures is chosen.
+/// Only the tiles on screen exist, so only they are drawn and only their frames are made.
+struct TileGrid: View {
+    let sections: [TileSection]
+    /// The ids of the tiles with a lit border.
     let loaded: Set<String>
     let width: CGFloat
+    /// The clock all tiles share, in seconds.
     let time: Double
+    /// False with Reduce Motion: the tiles show still pictures then.
     let moves: Bool
-    let load: (BrowserItem) -> Void
-    let manage: () -> Void
+    /// While editing, each tile carries a key that deletes it, and a tap edits it in place of choosing it.
+    var isEditing = false
+    let onTap: (TileItem) -> Void
+    var onEdit: (TileItem) -> Void = { _ in }
+    var onDelete: (TileItem) -> Void = { _ in }
 
     /// Three in a row on a phone held upright, more where there is room.
     private var columns: [GridItem] {
@@ -60,37 +57,41 @@ struct BrowserGrid: View {
     }
 
     @ViewBuilder
-    private func sectionView(_ section: BrowserSection) -> some View {
-        if section.hasManage {
-            Section {
-                tiles(section.items)
-            } header: {
-                BrowserSectionTitle(title: section.title)
-            } footer: {
-                BrowserManageRow(action: manage)
-            }
+    private func sectionView(_ section: TileSection) -> some View {
+        if section.title.isEmpty {
+            tiles(section.items)
         } else {
             Section {
                 tiles(section.items)
             } header: {
-                BrowserSectionTitle(title: section.title)
+                TileSectionTitle(title: section.title)
             }
         }
     }
 
-    private func tiles(_ items: [BrowserItem]) -> some View {
+    private func tiles(_ items: [TileItem]) -> some View {
         ForEach(items) { item in
-            BrowserTile(item: item,
-                        isLoaded: loaded.contains(item.id),
-                        time: time,
-                        moves: moves,
-                        action: { load(item) })
+            Tile(item: item,
+                 isLoaded: loaded.contains(item.id),
+                 time: time,
+                 moves: moves,
+                 isEditing: isEditing,
+                 action: { tap(item) },
+                 delete: { onDelete(item) })
+        }
+    }
+
+    private func tap(_ item: TileItem) {
+        if isEditing {
+            onEdit(item)
+        } else {
+            onTap(item)
         }
     }
 }
 
 /// The small lettering above a group of tiles.
-private struct BrowserSectionTitle: View {
+struct TileSectionTitle: View {
     let title: String
     @Environment(\.ledTint) private var tint
 
@@ -107,52 +108,25 @@ private struct BrowserSectionTitle: View {
     }
 }
 
-/// The way to the list where kept designs are renamed, shared, deleted and brought in from a file.
-private struct BrowserManageRow: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text("MANAGE MY DESIGNS…")
-                    .font(Panel.text(10))
-                    .foregroundStyle(Panel.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Panel.dim)
-            }
-            .padding(.horizontal, 10)
-        }
-        .buttonStyle(PanelKeyStyle())
-        .frame(height: 36)
-        .accessibilityLabel(Text("Manage My Designs"))
-        .accessibilityHint(Text("Rename, share, delete or import designs"))
-        .accessibilityShowsLargeContentViewer {
-            Text("Manage My Designs")
-        }
-    }
-}
-
-/// One tile: the picture on black glass and the name below it. A tap loads it; the loaded one has a lit border.
-private struct BrowserTile: View {
-    let item: BrowserItem
+/// One tile: the picture on black glass and the name below it. The loaded one has a lit border.
+struct Tile: View {
+    let item: TileItem
     let isLoaded: Bool
     let time: Double
     let moves: Bool
+    var isEditing = false
     let action: () -> Void
+    var delete: () -> Void = {}
     @Environment(\.ledTint) private var tint
 
     /// The moving frame for now. Until the frames are made, and when nothing may move, the still picture,
     /// which is there at once: a tile is never empty.
     private func picture() -> Frame {
-        let store: BrowserClips = BrowserClips.shared
-        if moves, let clip = store.clip(for: item.id, at: time, design: item.design) {
+        let store: TileClips = TileClips.shared
+        if moves, let clip = store.clip(for: item.id, at: time, art: item.art) {
             return clip.frame(at: time, moves: true)
         }
-        return store.still(for: item.id, design: item.design)
+        return store.still(for: item.id, art: item.art)
     }
 
     var body: some View {
@@ -170,29 +144,57 @@ private struct BrowserTile: View {
             }
             .padding(5)
         }
-        .buttonStyle(BrowserTileStyle(isLoaded: isLoaded))
+        .buttonStyle(TileStyle(isLoaded: isLoaded))
         .accessibilityLabel(Text(item.name))
         .accessibilityValue(Text(isLoaded ? "loaded" : ""))
+        .accessibilityHint(Text(isEditing ? "Opens renaming, sharing and deleting" : ""))
         .accessibilityAddTraits(isLoaded ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
             Text(item.name)
         }
+        .overlay(alignment: .topLeading) {
+            if isEditing {
+                TileDeleteKey(name: item.name, action: delete)
+            }
+        }
+    }
+}
+
+/// The small round key on the corner of a tile that is being edited.
+private struct TileDeleteKey: View {
+    let name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(Panel.sendText)
+                .frame(width: 20, height: 20)
+                .background(Panel.sendFace, in: Circle())
+                .overlay { Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 1) }
+                .frame(width: 34, height: 34, alignment: .topLeading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: -5, y: -5)
+        .accessibilityLabel(Text("Delete \(name)"))
     }
 }
 
 /// The key cap under a tile, with a border in the LED colour around the loaded one.
-private struct BrowserTileStyle: ButtonStyle {
+private struct TileStyle: ButtonStyle {
     let isLoaded: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(PanelKeyFace(isPressed: configuration.isPressed))
-            .overlay { BrowserTileBorder(isLoaded: isLoaded) }
+            .overlay { TileBorder(isLoaded: isLoaded) }
             .contentShape(Rectangle())
     }
 }
 
-private struct BrowserTileBorder: View {
+private struct TileBorder: View {
     let isLoaded: Bool
     @Environment(\.ledTint) private var tint
 

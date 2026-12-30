@@ -13,6 +13,8 @@ struct Design: Encodable, Equatable {
     var g = PatternSettings()
     var o = SolidSettings()
     var x = TextSettings()
+    /// How the design meets what lies behind it when it is one of several layers.
+    var mix = LayerMix()
 
     var isSolid: Bool { kind == .solid }
 
@@ -120,7 +122,7 @@ struct Design: Encodable, Equatable {
         }
     }
 
-    /// A design replaces its own part and leaves the other kinds alone.
+    /// A design replaces its own part and leaves the other kinds alone. How it mixes with other layers stays too.
     func mixed(with other: Design) -> Design {
         var result = self
         result.kind = other.kind
@@ -136,7 +138,7 @@ struct Design: Encodable, Equatable {
         return result
     }
 
-    /// The part that decides what the design looks like, without its name.
+    /// The part that decides what the design looks like, without its name and without how it mixes with other layers.
     func sameLook(as other: Design) -> Bool {
         guard kind == other.kind else { return false }
         if isSolid {
@@ -171,9 +173,11 @@ struct Design: Encodable, Equatable {
 extension Design {
     private enum CodingKeys: String, CodingKey {
         case kind, ls, g, o, x
+        case mix = "m"
     }
 
     /// A text that was never touched is left out, so files without text stay as they were before there was any.
+    /// The same goes for the mixing, which only says something in a design with several layers.
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(kind, forKey: .kind)
@@ -181,6 +185,7 @@ extension Design {
         try values.encode(g, forKey: .g)
         try values.encode(o, forKey: .o)
         if isText || x != TextSettings() { try values.encode(x, forKey: .x) }
+        if mix != LayerMix() { try values.encode(mix, forKey: .mix) }
     }
 }
 

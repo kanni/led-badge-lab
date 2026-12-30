@@ -9,7 +9,7 @@ struct ScopeScreen: View {
     var body: some View {
         let g = model.design.g
         Form {
-            Section {
+            PanelSection(note: "Top: the raw signal, bright is high. Below: its value along one row. Drag up or down to move the dashed level.") {
                 TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !model.isAnimating || scenePhase != .active)) { timeline in
                     let reading = ScopeReading(design: model.design, t: model.moment(at: timeline.date))
                     VStack(spacing: 1) {
@@ -18,10 +18,8 @@ struct ScopeScreen: View {
                     }
                 }
                 .listRowInsets(EdgeInsets())
-            } footer: {
-                Text("Top: the raw signal, bright is high. Below: its value along one row. Drag up or down to move the dashed level.")
             }
-            Section {
+            PanelSection {
                 Stepper(value: Binding(get: { g.row }, set: { v in
                     model.edit(named: "Change Row") { $0.g.row = min(max(v, 0), Badge.height - 1) }
                 }), in: 0...(Badge.height - 1)) {
@@ -30,8 +28,8 @@ struct ScopeScreen: View {
                 PatternSliders(model: model, controls: [PatternSettings.output[0]])
             }
         }
-        .navigationTitle("Signal Scope")
-        .navigationBarTitleDisplayMode(.inline)
+        .panelForm()
+        .panelScreen("Signal Scope")
         .editorChrome(model)
     }
 }

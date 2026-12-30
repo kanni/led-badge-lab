@@ -1,49 +1,80 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension LiveSourceModule {
+    /// The game Doom, played in the app: a strip of its picture.
+    static let doom = LiveSourceModule(
+        source: .doom,
+        mode: AppModes.doom,
+        title: "DOOM",
+        name: "Doom",
+        spoken: "A strip of the game's picture",
+        knobs: [.liveZoom, .liveBrightness, .liveContrast, .liveLevels],
+        display: { model, readout in
+            AnyView(PictureDisplay(model: model, readout: readout, notes: DoomKeys.notes(model.live.doom.status)))
+        },
+        extraKeyCount: 1,
+        extraKeys: { AnyView(GameFileKey(model: $0)) },
+        lowerRow: { AnyView(DoomKeys(model: $0)) },
+        // The game's keys take the room of the lamp keys and of the preset keys that a design has below them.
+        lowerRowExtra: { metrics in
+            metrics.spacing + metrics.presetHeight + (metrics.knobSize < 56 ? 0 : 30)
+        })
+}
+
 /// The keys of the game on the Live screen: a pad to walk and turn, and keys to fire, open doors and use the menu.
 /// A key is down for as long as a finger is on it, as on a keyboard.
 struct DoomKeys: View {
     let model: LabModel
 
     var body: some View {
-        let live: LiveController = model.live
+        let game: DoomFeed = model.live.doom
         GeometryReader { proxy in
             let side: CGFloat = min(proxy.size.height, proxy.size.width * 0.36)
             HStack(spacing: Panel.keySpacing) {
                 DoomStick { held in
-                    live.press(.forward, held.contains(.forward))
-                    live.press(.back, held.contains(.back))
-                    live.press(.left, held.contains(.left))
-                    live.press(.right, held.contains(.right))
+                    game.press(.forward, held.contains(.forward))
+                    game.press(.back, held.contains(.back))
+                    game.press(.left, held.contains(.left))
+                    game.press(.right, held.contains(.right))
                 }
                 .frame(width: side)
                 VStack(spacing: Panel.keySpacing) {
                     HStack(spacing: Panel.keySpacing) {
-                        HoldKey(title: "MENU", name: "Menu") { live.press(.menu, $0) }
-                        HoldKey(title: "OK", name: "Confirm") { live.press(.confirm, $0) }
+                        HoldKey(title: "MENU", name: "Menu") { game.press(.menu, $0) }
+                        HoldKey(title: "OK", name: "Confirm") { game.press(.confirm, $0) }
                     }
                     HStack(spacing: Panel.keySpacing) {
-                        HoldKey(title: "MAP", name: "Map") { live.press(.map, $0) }
-                        HoldKey(title: "YES", name: "Yes") { live.press(.yes, $0) }
+                        HoldKey(title: "MAP", name: "Map") { game.press(.map, $0) }
+                        HoldKey(title: "YES", name: "Yes") { game.press(.yes, $0) }
                     }
                     HStack(spacing: Panel.keySpacing) {
-                        HoldKey(symbol: "arrow.left.to.line", name: "Step Left") { live.press(.stepLeft, $0) }
-                        HoldKey(symbol: "arrow.right.to.line", name: "Step Right") { live.press(.stepRight, $0) }
+                        HoldKey(symbol: "arrow.left.to.line", name: "Step Left") { game.press(.stepLeft, $0) }
+                        HoldKey(symbol: "arrow.right.to.line", name: "Step Right") { game.press(.stepRight, $0) }
                     }
                 }
                 VStack(spacing: Panel.keySpacing) {
-                    HoldKey(title: "FIRE", name: "Fire", isLarge: true) { live.press(.fire, $0) }
+                    HoldKey(title: "FIRE", name: "Fire", isLarge: true) { game.press(.fire, $0) }
                         .layoutPriority(1)
                     HStack(spacing: Panel.keySpacing) {
-                        HoldKey(title: "OPEN", name: "Open or Use") { live.press(.use, $0) }
-                        HoldKey(title: "WEAPON", name: "Next Weapon") { live.pressWeapon($0) }
+                        HoldKey(title: "OPEN", name: "Open or Use") { game.press(.use, $0) }
+                        HoldKey(title: "WEAPON", name: "Next Weapon") { game.pressWeapon($0) }
                     }
                     .frame(height: max((proxy.size.height - 2 * Panel.keySpacing) / 3, 20))
                 }
             }
         }
-        .disabled(live.game.phase != .playing)
+        .disabled(game.status.phase != .playing)
+    }
+
+    /// What the display says around the game's picture.
+    static func notes(_ status: DoomFeed.Status) -> PictureNotes {
+        let needsFile: Bool = status.phase == .needsFile
+        let waiting: String = needsFile
+            ? "Doom needs its game file, which is not part of LED Lab. Press FILE and choose DOOM1.WAD, DOOM.WAD, DOOM2.WAD or freedoom1.wad. You can also put the file into the LED Lab folder in the Files app."
+            : "Starting Doom."
+        return PictureNotes(name: "Game Picture", waiting: waiting, waitsForUser: needsFile,
+                            caption: (status.started ?? status.chosen ?? "NO GAME FILE").uppercased())
     }
 }
 
@@ -211,13 +242,13 @@ struct GameFileKey: View {
     @State private var problem: String?
 
     var body: some View {
-        let live: LiveController = model.live
-        let game: DoomFeed.Status = live.game
+        let feed: DoomFeed = model.live.doom
+        let game: DoomFeed.Status = feed.status
         Menu {
             Section {
                 ForEach(game.files, id: \.self) { name in
                     Button {
-                        if let note = live.chooseGame(name) { problem = note }
+                        if let note = feed.choose(name) { problem = note }
                     } label: {
                         if name == (game.started ?? game.chosen) {
                             Label(name, systemImage: "checkmark")
@@ -251,11 +282,11 @@ struct GameFileKey: View {
             Text("Game File")
         }
         .onAppear {
-            live.findGames()
+            feed.refresh()
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.data]) { result in
             guard case .success(let url) = result else { return }
-            if let note = live.addGame(from: url) { problem = note }
+            if let note = feed.add(from: url) { problem = note }
         }
         .alert("Doom", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}

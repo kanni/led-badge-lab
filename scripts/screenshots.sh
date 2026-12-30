@@ -32,19 +32,23 @@ look() { # device appearance text-size
 prepare "$phone"
 look "$phone" light large
 WAIT=8 shot "$phone" phone-home home
-for screen in home3d adjust adjust3d advanced advanced3d layer scope output movement presets shapes designs designs-empty settings sending done denied still text textTwo adjustText fonts presetsText red green blue purple white; do
+for screen in home3d text textTwo layers textOnPattern layerSheet addLayer share \
+    library library3d libraryText libraryMine libraryEmpty shapes fonts \
+    details details3d detailsText function scope output movement look \
+    settings components live sending done denied still red blue; do
   shot "$phone" "phone-$screen" "$screen"
 done
 shot "$phone" phone-landscape-home3d home3d -demoLandscape
-shot "$phone" phone-landscape-home home -demoLandscape
+shot "$phone" phone-landscape-layers layers -demoLandscape
 
+# The app is dark in both appearances; one light and one large-text pass show that nothing depends on them.
 look "$phone" dark large
-for screen in home adjust3d scope designs settings presets3d; do
+for screen in home details3d settings; do
   shot "$phone" "phone-dark-$screen" "$screen"
 done
 
 look "$phone" light accessibility-large
-for screen in home layer adjust3d settings; do
+for screen in home function settings libraryMine; do
   shot "$phone" "phone-largetext-$screen" "$screen"
 done
 look "$phone" light large
@@ -54,12 +58,11 @@ if [ -n "$pad" ]; then
   prepare "$pad"
   look "$pad" light large
   WAIT=8 shot "$pad" ipad-home home
-  shot "$pad" ipad-adjust3d adjust3d
-  shot "$pad" ipad-settings settings
+  for screen in layers details3d library libraryMine settings live; do
+    shot "$pad" "ipad-$screen" "$screen"
+  done
   shot "$pad" ipad-landscape-scope scope -demoLandscape
-  look "$pad" dark large
-  shot "$pad" ipad-dark-designs designs
-  look "$pad" light large
+  shot "$pad" ipad-landscape-layers layers -demoLandscape
 fi
 
 ls "$out" | wc -l

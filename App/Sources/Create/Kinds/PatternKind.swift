@@ -1,5 +1,39 @@
 import SwiftUI
 
+/// The pattern: a curve over a field, shaped on the display.
+enum PatternKind {
+    static let module = KindModule(
+        kind: .pattern,
+        title: "PATTERN",
+        name: "Pattern",
+        symbol: "waveform.path",
+        note: "A field of light that moves",
+        presets: PatternKind.presets,
+        knobs: { _ in [.shape, .size, .amount, .speed, .angle] },
+        ownName: { design in
+            design.name.isEmpty ? "My pattern" : design.name + " *"
+        },
+        display: { model, _, readout in
+            AnyView(InstrumentDisplay(model: model, readout: readout))
+        },
+        keyRow: { model, _, _ in
+            AnyView(WaveKeys(model: model))
+        },
+        lampRow: { model in
+            AnyView(PatternLampKeys(model: model))
+        })
+
+    /// The presets made for the instrument, then the patterns the app always had.
+    static let presets: [Preset] = {
+        var list: [Preset] = []
+        for item in Instrument.presets {
+            list.append(Preset(name: item.name, design: item.design))
+        }
+        list.append(contentsOf: Presets.patterns)
+        return list
+    }()
+}
+
 /// One period of a curve as a line, for the face of a wave key.
 struct WaveIcon: Shape {
     /// Values from -1 to 1, from the start of the period to its end.
@@ -73,29 +107,17 @@ struct WaveKeys: View {
     }
 
     private var smoothKey: some View {
-        Button {
+        PanelActionKey(title: "SMOOTH", name: "Smooth the Wave", size: 8.5) {
             model.edit("g.curve.smooth", named: "Smooth Wave") { design in
                 let smoothed: [Double] = Curve.smoothed(Instrument.curve(of: design))
                 Instrument.setCurve(smoothed, in: &design)
             }
-        } label: {
-            Text("SMOOTH")
-                .font(Panel.text(8.5))
-                .foregroundStyle(Panel.label)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, 2)
-        }
-        .buttonStyle(PanelKeyStyle())
-        .accessibilityLabel(Text("Smooth the Wave"))
-        .accessibilityShowsLargeContentViewer {
-            Text("Smooth")
         }
     }
 }
 
-/// The row of keys with a lamp: the five modifiers and the output.
-struct LampKeys: View {
+/// The lamp keys for a pattern: the five modifiers, the output, and the shades.
+struct PatternLampKeys: View {
     let model: LabModel
 
     var body: some View {
@@ -118,44 +140,6 @@ struct LampKeys: View {
                     model.setShades(!design.wantsShades)
                 }
             }
-        }
-    }
-}
-
-/// A key with its name, a lamp above it and its state in words below, so that on and off never rest on colour alone.
-struct LampKey: View {
-    let title: String
-    let detail: String
-    let isOn: Bool
-    /// A key that steps through several states says so to VoiceOver.
-    var isStepped = false
-    let action: () -> Void
-    @Environment(\.ledTint) private var tint
-
-    var body: some View {
-        let hint: String = isStepped ? "Steps to the next setting" : ""
-        Button(action: action) {
-            VStack(spacing: 3) {
-                PanelLamp(isOn: isOn)
-                Text(title)
-                    .font(Panel.text(9.5))
-                    .foregroundStyle(Panel.label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(detail)
-                    .font(Panel.mono(8.5))
-                    .foregroundStyle(isOn ? Panel.lit(tint) : Panel.dim)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .padding(.horizontal, 2)
-        }
-        .buttonStyle(PanelKeyStyle(isLit: isOn))
-        .accessibilityLabel(Text(title.capitalized))
-        .accessibilityValue(Text(detail.capitalized))
-        .accessibilityHint(Text(hint))
-        .accessibilityShowsLargeContentViewer {
-            Text(title + " " + detail)
         }
     }
 }

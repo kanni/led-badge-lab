@@ -76,6 +76,13 @@ enum Export {
         return messages(frames, speed: design.speed, still: design.isStill)
     }
 
+    /// One layer alone is sent as its design, so a scrolling text still scrolls on the badge itself.
+    /// Several layers are an animation.
+    static func messages(for composition: Composition, frames: [Frame]) -> [BadgeMessage] {
+        if let only = composition.only { return messages(for: only, frames: frames) }
+        return messages(frames, speed: composition.speed, still: composition.isStill)
+    }
+
     /// The file format of the Badge Magic app, written exactly as the web version wrote it.
     static func badgeMagicJSON(_ messages: [BadgeMessage]) -> String {
         let parts = messages.map { m -> String in
@@ -125,9 +132,17 @@ enum Export {
     /// with levels of brightness if `shades` has them. Nil if it has more frames than fit; a long scrolling
     /// text is then better sent the old way, where the badge scrolls it itself.
     static func container(for design: Design, frames: [Frame], shades: [Shades]?, room: Int = LeanBadge.room) throws -> [UInt8]? {
+        try container(frames: frames, shades: shades, speed: design.speed, room: room)
+    }
+
+    static func container(for composition: Composition, frames: [Frame], shades: [Shades]?, room: Int = LeanBadge.room) throws -> [UInt8]? {
+        try container(frames: frames, shades: shades, speed: composition.speed, room: room)
+    }
+
+    private static func container(frames: [Frame], shades: [Shades]?, speed: Int, room: Int) throws -> [UInt8]? {
         var clip = BadgeClip(frames: frames, shades: shades)
         // A still picture is one frame. How long it shows makes no difference; a long time lets the badge rest.
-        clip.milliseconds = frames.count == 1 ? 1000 : LeanBadge.frameTime(speed: design.speed)
+        clip.milliseconds = frames.count == 1 ? 1000 : LeanBadge.frameTime(speed: speed)
         if clip.count > LeanBadge.maxFrames(shaded: shades != nil, room: room) { return nil }
         guard let bytes = LeanBadge.container([clip]) else {
             throw ExportError(message: "The badge data is not valid, so nothing was sent.")
@@ -140,9 +155,17 @@ enum Export {
 
     /// The code that the web badge editor takes under Import JSON.
     static func editorCode(for design: Design, frames: [Frame]) -> String {
-        guard let message = messages(for: design, frames: frames).first else { return "" }
+        editorCode(messages(for: design, frames: frames).first, speed: design.speed)
+    }
+
+    static func editorCode(for composition: Composition, frames: [Frame]) -> String {
+        editorCode(messages(for: composition, frames: frames).first, speed: composition.speed)
+    }
+
+    private static func editorCode(_ message: BadgeMessage?, speed: Int) -> String {
+        guard let message = message else { return "" }
         let px = message.columns.map { String($0) }.joined(separator: ",")
-        let json = "{\"m\":[{\"px\":[\(px)],\"mode\":\(message.mode),\"speed\":\(design.speed),\"flash\":false,\"border\":false}],\"i\":0,\"c\":\"#ff3b30\"}"
+        let json = "{\"m\":[{\"px\":[\(px)],\"mode\":\(message.mode),\"speed\":\(speed),\"flash\":false,\"border\":false}],\"i\":0,\"c\":\"#ff3b30\"}"
         return "BADGE1:" + Data(json.utf8).base64EncodedString()
     }
 

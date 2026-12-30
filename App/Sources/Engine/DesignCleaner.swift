@@ -68,7 +68,17 @@ enum DesignCleaner {
         design.ls = layers(s["ls"])
         design.o = solid(s["o"])
         design.x = text(s["x"])
+        design.mix = mix(s["m"])
         return design
+    }
+
+    private static func mix(_ raw: Any?) -> LayerMix {
+        var mix = LayerMix()
+        guard let e = raw as? [String: Any] else { return mix }
+        mix.blend = (e["blend"] as? String).flatMap(LayerBlend.init(rawValue:)) ?? mix.blend
+        mix.dim = isTrue(e["dim"])
+        mix.hidden = isTrue(e["hidden"])
+        return mix
     }
 
     private static func settings(_ i: [String: Any]) -> PatternSettings {

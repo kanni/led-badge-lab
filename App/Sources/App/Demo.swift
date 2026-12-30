@@ -12,25 +12,41 @@ enum Demo {
 
         var state = AppState()
         let solid = Presets.first.mixed(with: Presets.solids[0].design)
-        var layered = Presets.first.mixed(with: Presets.patterns[3].design)
-        layered.kind = .pattern
+        var functions = Presets.first.mixed(with: Presets.patterns[3].design)
+        functions.kind = .pattern
+        var text = Presets.first
+        text.kind = .text
+        text.x.text = "Hello ♥"
         state.kept = [8, 13, 6].map { KeptDesign(design: Presets.patterns[$0].design) }
             + [10, 3].map { KeptDesign(design: Presets.solids[$0].design) }
         state.kept[1].name = "Silk, slower"
+        state.kept.insert(KeptDesign(art: Demo.layered(name: "Cube and hello")), at: 0)
 
         switch screen {
-        case "home3d", "adjust3d", "advanced3d", "movement", "look", "shapes", "presets3d":
+        case "home3d", "details3d", "movement", "look", "shapes", "library3d":
             state.design = solid
-        case "advanced", "layer", "scope", "output":
-            state.design = layered
-        case "text", "adjustText", "fonts", "presetsText":
-            state.design.kind = .text
-            state.design.x.text = "Hello ♥"
+        case "details", "function", "scope", "output":
+            state.design = functions
+        case "text", "detailsText", "fonts", "libraryText":
+            state.design = text
         case "textTwo":
-            state.design.kind = .text
+            state.design = text
             state.design.x = Presets.texts[2].design.x.with(text: "LED LAB HELLO")
-        case "designs-empty":
+        case "layers", "layerSheet", "addLayer", "share":
+            state.art = Demo.layered(name: "")
+            state.selected = 1
+        case "textOnPattern":
+            var back = Presets.patterns[5].design
+            back.mix.dim = true
+            var front = text
+            front.x.text = "HELLO"
+            front.x.move = .still
+            state.art = Composition(layers: [back, front])
+            state.selected = 1
+        case "libraryEmpty":
             state.kept = []
+        case "live":
+            state.firmware = .lean
         case "red", "green", "blue", "purple", "white":
             state.ledTint = LEDTint(rawValue: screen) ?? .yellow
         case "still":
@@ -47,18 +63,21 @@ enum Demo {
         if arguments.contains("-demoPaused") { model.setPlaying(false) }
 
         switch screen {
-        case "adjust", "adjust3d", "adjustText": model.path = [.adjust]
-        case "advanced", "advanced3d": model.path = [.advanced]
-        case "layer": model.path = [.advanced, .layer(1)]
-        case "scope": model.path = [.advanced, .scope]
-        case "output": model.path = [.advanced, .output]
-        case "movement": model.path = [.advanced, .movement]
-        case "look": model.path = [.advanced, .look]
-        case "presets", "presets3d", "presetsText": model.sheet = .presets
+        case "details", "details3d", "detailsText": model.path = [.adjust]
+        case "function": model.path = [.adjust, .function(1)]
+        case "scope": model.path = [.adjust, .scope]
+        case "output": model.path = [.adjust, .output]
+        case "movement": model.path = [.adjust, .movement]
+        case "look": model.path = [.adjust, .look]
+        case "library", "library3d", "libraryText": model.showLibrary()
+        case "libraryMine", "libraryEmpty": model.showLibrary(.mine)
         case "shapes": model.sheet = .shapes
         case "fonts": model.sheet = .fonts
-        case "designs", "designs-empty": model.sheet = .designs
-        case "settings": model.sheet = .settings
+        case "layerSheet": model.sheet = .layer
+        case "addLayer": model.sheet = .addLayer
+        case "share": model.sheet = .share
+        case "settings": model.show(.settings)
+        case "live": model.show(.live)
         case "sending": model.send.show(.working, "Sending 42%", progress: 0.42)
         case "done": model.send.show(.done, "All packets sent.")
         case "denied":
@@ -67,6 +86,29 @@ enum Demo {
         default: break
         }
         return model
+    }
+
+    /// True for `-demo components`: the app shows the gallery of its components in place of its tabs.
+    static var showsGallery: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-demo"), index + 1 < arguments.count else { return false }
+        return arguments[index + 1] == "components"
+    }
+
+    /// Three layers: a dim pattern at the back, a cube, and a text in front.
+    private static func layered(name: String) -> Composition {
+        var back = Presets.patterns[5].design
+        back.mix.dim = true
+        let cube = Presets.first.mixed(with: Presets.solids[0].design)
+        var words = Presets.first
+        words.kind = .text
+        words.x.text = "HI"
+        words.x.move = .blink
+        words.mix.blend = .invert
+        var art = Composition(layers: [back, cube, words])
+        art.setSpeed(cube.speed)
+        if !name.isEmpty { art.name = name }
+        return art
     }
 
     /// `-demoLandscape` turns the screen on its side, which the simulator's command line can not do.

@@ -3,9 +3,10 @@ import Observation
 
 /// The screens that open from the main screen.
 enum Route: Hashable {
+    /// The details of the layer being edited, whatever its kind.
     case adjust
-    case advanced
-    case layer(Int)
+    /// One function of a pattern, by its place.
+    case function(Int)
     case output
     case scope
     case space
@@ -14,30 +15,45 @@ enum Route: Hashable {
     case angle
     case movement
     case look
-    case background
 }
 
+/// The sheets that open over the Create tab.
 enum SheetKind: String, Identifiable {
-    case presets
+    /// All shapes, for the 3D layer being edited.
     case shapes
+    /// All fonts, for the text layer being edited.
     case fonts
-    case designs
-    case settings
+    /// What kind of layer to add.
+    case addLayer
+    /// The layer being edited: its kind, how it meets the layers behind it, its place in the stack.
+    case layer
+    /// Keeping, sharing and copying what the badge would show.
+    case share
 
     var id: String { rawValue }
 }
 
-/// The app's state: the design being edited, its frames, the kept designs, and playback.
+/// The app's state: what is being made, its frames, the kept designs, and playback.
+///
+/// What is being made is a `Composition`: one to four layers, each a `Design`. The controls of the
+/// Create tab always work on one of them, the selected layer, which is what `design` gives.
 @Observable
 final class LabModel {
     // MARK: The design
 
-    private(set) var design: Design
-    /// The frames of `rendered`, which follows `design` a moment later.
+    /// Everything the badge would show: the layers, back to front.
+    private(set) var art: Composition
+    /// The layer the controls work on.
+    private(set) var selectedLayer = 0
+    /// The layer being edited.
+    var design: Design { art[selectedLayer] }
+    /// The frames of `rendered`, which follows `art` a moment later.
     private(set) var frames: [Frame] = []
     /// The levels of brightness of `frames`, if the design has them on the badge in use.
     private(set) var shades: [Shades]?
     private(set) var info = PreviewInfo()
+    /// The share of lit LEDs of the layer being edited on its own, in percent.
+    private(set) var layerLitPercent = 0
     private(set) var kept: [KeptDesign] = []
 
     private(set) var careful = false
@@ -47,13 +63,20 @@ final class LabModel {
     private(set) var ledTint = LEDTint.yellow
     /// The firmware of the user's badge: what the app may make and how it sends.
     private(set) var firmware = Firmware.original
-    /// True while the Live screen shows in place of a design.
-    private(set) var isLive = false
+    /// The modes the user switched off in Settings, by the ids in `AppModes`.
+    private(set) var disabledModes: Set<String> = []
 
     // MARK: Screen state
 
+    /// The tab that shows. Changed with `show`.
+    private(set) var tab = AppTab.create
+    /// True while the Live tab shows: the badge follows the phone then, in place of a design.
+    var isLive: Bool { tab == .live }
+    /// The screens pushed on the Create tab.
     var path: [Route] = []
     var sheet: SheetKind?
+    /// The list the Library tab shows.
+    var libraryTab = BrowserTab.pattern
     private(set) var canUndo = false
     private(set) var canRedo = false
     /// True while a random design is being looked for.
@@ -71,10 +94,9 @@ final class LabModel {
 
     let send = SendController()
     let live = LiveController()
-    let thumbnails = Thumbnails()
 
-    /// The design that `wholeFrames` belong to. The preview may be ahead of it with a draft.
-    @ObservationIgnored private var rendered: Design
+    /// What `wholeFrames` belong to. The preview may be ahead of it with a draft.
+    @ObservationIgnored private var rendered: Composition
     @ObservationIgnored private var renderedFirmware = Firmware.original
     @ObservationIgnored private var wholeFrames: [Frame] = []
     @ObservationIgnored private var wholeShades: [Shades]?
@@ -111,9 +133,12 @@ final class LabModel {
             foundFile = true
         }
         let start = loaded ?? AppState()
-        design = start.design
-        rendered = start.design
+        var first = start.art
+        selectedLayer = first.normalize(selected: start.selected)
+        art = first
+        rendered = first
         kept = start.kept
+        disabledModes = start.disabledModes
         careful = start.careful
         hasSent = start.hasSent
         hasTurned = start.hasTurned
@@ -121,13 +146,14 @@ final class LabModel {
         firmware = start.firmware
         Badge.firmware = start.firmware
         live.send = send
+        live.follow(disabled: start.disabledModes)
         live.onQuitGame = { [weak self] in
-            self?.setLive(false)
+            self?.show(.create)
         }
         // A long animation is drawn in the background, like every change after this one.
-        let isLong: Bool = !start.design.isText && !start.design.isStill && start.design.frameCount > 2 * RenderResult.draftFrames
-        if let first = RenderResult.make(start.design, draft: isLong) {
-            take(first)
+        let isLong: Bool = RenderResult.isLong(first)
+        if let result = RenderResult.make(first, selected: selectedLayer, draft: isLong) {
+            take(result)
         }
         if isLong { render() }
         send.onSuccess = { [weak self] in
@@ -187,35 +213,55 @@ final class LabModel {
         refreshUndo()
     }
 
-    private func registerUndo(to old: Design, named name: String) {
+    private func registerUndo(to old: Composition, selected: Int, named name: String) {
         let manager = undoManager
         manager.registerUndo(withTarget: self) { model in
-            let current = model.design
-            model.registerUndo(to: current, named: name)
+            let current = model.art
+            let layer = model.selectedLayer
+            model.registerUndo(to: current, selected: layer, named: name)
             model.lastEditKey = nil
-            model.apply(old)
+            model.apply(old, selected: selected)
         }
         manager.setActionName(name)
     }
 
     // MARK: Editing
 
-    /// Changes the design. Edits with the same `key` that follow each other closely are undone together.
+    /// Changes the layer being edited. Edits with the same `key` that follow each other closely are undone together.
     func edit(_ key: String? = nil, named name: String = "Change", _ change: (inout Design) -> Void) {
-        var next = design
-        change(&next)
-        commit(next, key: key, named: name)
+        var layer = design
+        let speed = layer.speed
+        change(&layer)
+        var next = art
+        next[selectedLayer] = layer
+        // The layers play in one loop, so they share one speed.
+        if layer.speed != speed { next.setSpeed(layer.speed) }
+        commit(next, selected: selectedLayer, key: key, named: name)
     }
 
-    private func commit(_ next: Design, key: String?, named name: String) {
-        guard next != design else { return }
+    /// Changes the stack of layers, and which of them is selected.
+    func editArt(_ key: String? = nil, named name: String = "Change", _ change: (inout Composition, inout Int) -> Void) {
+        var next = art
+        var selected = selectedLayer
+        change(&next, &selected)
+        commit(next, selected: selected, key: key, named: name)
+    }
+
+    private func commit(_ wanted: Composition, selected: Int, key: String?, named name: String) {
+        var next = wanted
+        // A 3D shape that brings a pattern behind it gets that pattern as a layer of its own.
+        let index = next.normalize(selected: selected)
+        guard next != art else {
+            select(index)
+            return
+        }
         let now = Date()
         let joins = key != nil && key == lastEditKey && (gestureKey == key || now.timeIntervalSince(lastEditTime) < 1)
-        if !joins { registerUndo(to: design, named: name) }
+        if !joins { registerUndo(to: art, selected: selectedLayer, named: name) }
         lastEditKey = key
         lastEditTime = now
         hasEdited = true
-        apply(next)
+        apply(next, selected: index)
         refreshUndo()
     }
 
@@ -225,10 +271,12 @@ final class LabModel {
         if !active { lastEditTime = .distantPast }
     }
 
-    private func apply(_ next: Design) {
-        let lengthChanged = next.frameCount != design.frameCount || next.speed != design.speed || next.kind != design.kind
+    private func apply(_ next: Composition, selected: Int) {
+        let lengthChanged = next.frameCount != art.frameCount || next.speed != art.speed
+            || next.layers.map(\.kind) != art.layers.map(\.kind)
         let phase = lengthChanged ? self.phase(at: Date()) : 0
-        design = next
+        art = next
+        select(selected)
         if lengthChanged {
             // Keep the place in the loop when its length changes.
             heldPhase = phase
@@ -240,8 +288,8 @@ final class LabModel {
     }
 
     private func render() {
-        let target = design
-        worker.render(target) { [weak self] result in
+        let target = art
+        worker.render(target, selected: selectedLayer) { [weak self] result in
             self?.take(result)
         }
     }
@@ -250,28 +298,147 @@ final class LabModel {
         frames = result.frames
         shades = result.shades
         if !result.isDraft {
-            rendered = result.design
+            rendered = result.art
             renderedFirmware = result.firmware
             wholeFrames = result.frames
             wholeShades = result.shades
         }
         if info != result.info { info = result.info }
+        if layerLitPercent != result.layerPercent { layerLitPercent = result.layerPercent }
     }
 
     // MARK: Presets, shapes and random designs
 
-    var selectedPreset: Preset? { Presets.matching(design) }
-
+    /// Loads a preset into the layer being edited. The other layers stay.
     func choose(_ preset: Preset) {
-        var next = design.mixed(with: preset.design)
-        // Text presets are styles, so the text stays.
-        if next.isText { next.x.text = design.x.text }
-        commit(next, key: nil, named: "Choose Preset")
+        edit(named: "Choose Preset") { layer in
+            let text = layer.x.text
+            layer = layer.mixed(with: preset.design)
+            // Text presets are styles, so the text stays.
+            if layer.isText { layer.x.text = text }
+        }
     }
 
+    /// Makes the layer being edited a pattern, a 3D shape or a text.
     func setKind(_ kind: DesignKind) {
-        if isLive { setLive(false) }
-        edit(named: "Switch Mode") { $0.kind = kind }
+        edit(named: "Change Kind of Layer") { $0.kind = kind }
+    }
+
+    // MARK: Layers
+
+    var canAddLayer: Bool { art.canAdd }
+
+    /// Chooses the layer the controls work on. Not a step for Undo.
+    func selectLayer(_ index: Int) {
+        guard index != selectedLayer, art.layers.indices.contains(index) else { return }
+        select(index)
+        render()
+        lastEditKey = nil
+        // The screens that are open belong to the layer before.
+        if !path.isEmpty { path = [] }
+        scheduleSave()
+    }
+
+    private func select(_ index: Int) {
+        let next = min(max(index, 0), art.layers.count - 1)
+        if next != selectedLayer { selectedLayer = next }
+    }
+
+    /// Puts a new layer in front of the one being edited, and selects it.
+    func addLayer(_ kind: DesignKind) {
+        guard art.canAdd else { return }
+        editArt(named: "Add Layer") { art, selected in
+            var layer = Composition.starter(kind)
+            layer.speed = art.speed
+            if let index = art.insert(layer, above: selected) { selected = index }
+        }
+    }
+
+    func duplicateLayer(_ index: Int) {
+        guard art.canAdd else { return }
+        editArt(named: "Duplicate Layer") { art, selected in
+            if let copy = art.duplicate(at: index) { selected = copy }
+        }
+    }
+
+    /// Takes a layer away. The last one stays.
+    func removeLayer(_ index: Int) {
+        guard art.layers.count > 1, art.layers.indices.contains(index) else { return }
+        editArt(named: "Delete Layer") { art, selected in
+            art.remove(at: index)
+            if selected > index || selected >= art.layers.count { selected = max(selected - 1, 0) }
+        }
+    }
+
+    /// Moves a layer one place towards the front (+1) or the back (-1). The selection follows it.
+    func moveLayer(_ index: Int, by offset: Int) {
+        let target = index + offset
+        guard art.layers.indices.contains(index), art.layers.indices.contains(target) else { return }
+        editArt(named: "Move Layer") { art, selected in
+            art.move(from: index, by: offset)
+            if selected == index {
+                selected = target
+            } else if selected == target {
+                selected = index
+            }
+        }
+    }
+
+    func setLayerHidden(_ index: Int, _ hidden: Bool) {
+        guard art.layers.indices.contains(index) else { return }
+        editArt(named: hidden ? "Hide Layer" : "Show Layer") { art, _ in
+            art[index].mix.hidden = hidden
+        }
+    }
+
+    /// How the layer being edited meets the layers behind it.
+    func setBlend(_ blend: LayerBlend) {
+        edit(named: "Change Blend") { $0.mix.blend = blend }
+    }
+
+    /// Half as bright, for a badge with levels of brightness.
+    func setDim(_ dim: Bool) {
+        edit(named: "Change Brightness") { $0.mix.dim = dim }
+    }
+
+    // MARK: Tabs and modes
+
+    /// Shows a tab. Live starts when its tab opens and stops when it is left.
+    func show(_ next: AppTab) {
+        guard next != tab else { return }
+        if next == .live {
+            guard firmware == .lean, isEnabled(AppModes.live), !send.isSending else { return }
+        }
+        let wasLive = isLive
+        tab = next
+        if wasLive { live.stop() }
+        if next == .live {
+            send.clear()
+            live.start()
+        }
+    }
+
+    /// Shows the Library tab, on the list of one kind.
+    func showLibrary(_ list: BrowserTab? = nil) {
+        libraryTab = list ?? BrowserTab(kind: design.kind)
+        show(.library)
+    }
+
+    func isEnabled(_ mode: String) -> Bool {
+        !disabledModes.contains(mode)
+    }
+
+    /// Switches a mode on or off. A mode that is off does not show anywhere in the app.
+    func setMode(_ mode: String, enabled: Bool) {
+        guard enabled != isEnabled(mode) else { return }
+        if enabled {
+            disabledModes.remove(mode)
+        } else {
+            disabledModes.insert(mode)
+            if mode == AppModes.live && isLive { show(.create) }
+        }
+        live.follow(disabled: disabledModes)
+        scheduleSave()
     }
 
     // MARK: The badge
@@ -280,7 +447,7 @@ final class LabModel {
     /// long animations, levels of brightness and live frames.
     func setFirmware(_ value: Firmware) {
         guard value != firmware else { return }
-        if value == .original && isLive { setLive(false) }
+        if value == .original && isLive { show(.create) }
         firmware = value
         Badge.firmware = value
         samples = nil
@@ -296,21 +463,6 @@ final class LabModel {
         if quietly { return }
         say(found == .lean ? "Custom firmware found. Long animations, shades and Live are on."
             : "This badge has the original firmware. The app now makes animations for it.")
-    }
-
-    /// Opens or leaves the Live screen, where the badge shows what the camera sees.
-    func setLive(_ on: Bool) {
-        guard on != isLive, !on || firmware == .lean else { return }
-        if on {
-            guard !send.isSending else { return }
-            isLive = true
-            if !path.isEmpty { path = [] }
-            send.clear()
-            live.start()
-        } else {
-            isLive = false
-            live.stop()
-        }
     }
 
     /// Shades in place of on and off, for a pattern or the pattern behind a 3D shape.
@@ -349,11 +501,12 @@ final class LabModel {
         guard !isThinking else { return }
         isThinking = true
         let start = design
+        let whole = art
         DispatchQueue.global(qos: .userInitiated).async {
             let result = work(start)
             DispatchQueue.main.async {
                 self.isThinking = false
-                if self.design == start { self.commit(result, key: nil, named: name) }
+                if self.art == whole { self.edit(named: name) { $0 = result } }
             }
         }
     }
@@ -362,7 +515,7 @@ final class LabModel {
 
     /// The share of lit LEDs in percent, as the Amount slider shows it.
     var amount: Double {
-        Double(min(max(info.litPercent, 2), 70))
+        Double(min(max(layerLitPercent, 2), 70))
     }
 
     func setAmount(_ percent: Double) {
@@ -445,15 +598,16 @@ final class LabModel {
     }
 
     /// Seconds for one loop at the badge's own speed.
-    var loopLength: Double { max(design.loopSeconds, 0.05) }
+    var loopLength: Double { max(art.loopSeconds, 0.05) }
 
     /// Seconds between two frames on the badge.
-    var frameInterval: Double { 1 / Badge.framesPerSecond[min(max(design.speed, 1), 8) - 1] }
+    var frameInterval: Double { 1 / Badge.framesPerSecond[min(max(art.speed, 1), 8) - 1] }
 
-    var isAnimating: Bool { isPlaying && !isTurning && !design.isStill }
+    var isAnimating: Bool { isPlaying && !isTurning && !art.isStill }
 
+    /// The place in the whole loop, 0 to 1.
     func phase(at date: Date) -> Double {
-        if design.isStill { return 0 }
+        if art.isStill { return 0 }
         guard isPlaying && !isTurning else { return heldPhase }
         let length = loopLength
         let elapsed = date.timeIntervalSince(loopStart).truncatingRemainder(dividingBy: length)
@@ -479,9 +633,9 @@ final class LabModel {
         return shades[index(at: date)]
     }
 
-    /// The moment of the loop, 0 to 1, that the scope and the turning pad draw.
+    /// The moment of its own loop, 0 to 1, that the layer being edited is at: what the scope and the turning pad draw.
     func moment(at date: Date) -> Double {
-        design.isStill ? design.moment : phase(at: date)
+        design.isStill ? design.moment : art.phase(ofLayer: selectedLayer, at: phase(at: date))
     }
 
     // MARK: Kept designs
@@ -495,37 +649,19 @@ final class LabModel {
         }
     }
 
+    /// Keeps everything that shows, with all its layers.
     func keep() {
-        var copy = design
-        // Only the part that shows is kept, as before. A 3D shape over "My pattern" needs both.
-        if !copy.isText { copy.x = TextSettings() }
-        if copy.isText {
-            copy.ls = [Layer("wave")]
-            copy.g = PatternSettings()
-            copy.o = DesignCleaner.clean(nil).o
-        } else if copy.isSolid {
-            if copy.o.bg != "mine" {
-                copy.ls = [Layer("wave")]
-                copy.g = PatternSettings()
-            }
-        } else {
-            copy.o = DesignCleaner.clean(nil).o
-        }
+        var copy = art
         if copy.name.isEmpty { copy.name = "Design \(kept.count + 1)" }
-        kept.insert(KeptDesign(design: copy), at: 0)
+        kept.insert(KeptDesign(art: copy), at: 0)
         if kept.count > AppState.maxKept { kept.removeLast(kept.count - AppState.maxKept) }
         scheduleSave()
         say("Kept in My Designs")
     }
 
+    /// Opens a kept design in place of everything that shows.
     func open(_ item: KeptDesign) {
-        let d = item.design
-        var next = design.mixed(with: d)
-        if d.isSolid && d.o.bg == "mine" {
-            next.ls = d.ls
-            next.g = d.g
-        }
-        commit(next, key: nil, named: "Open Design")
+        commit(item.art, selected: item.art.layers.count - 1, key: nil, named: "Open Design")
     }
 
     func rename(_ id: UUID, to name: String) {
@@ -538,7 +674,6 @@ final class LabModel {
 
     func removeKept(_ ids: [UUID]) {
         kept.removeAll { ids.contains($0.id) }
-        for id in ids { thumbnails.forget(id.uuidString) }
         scheduleSave()
     }
 
@@ -555,9 +690,9 @@ final class LabModel {
 
     /// Adds a design from a file to the kept designs. Returns false if the file holds something else.
     func importDesign(from data: Data, fileName: String) -> Bool {
-        guard var d = DesignFile.design(from: data) else { return false }
-        if d.name.isEmpty { d.name = DesignCleaner.word(fileName) }
-        kept.insert(KeptDesign(design: d), at: 0)
+        guard var found = DesignFile.composition(from: data) else { return false }
+        if found.name.isEmpty { found.name = DesignCleaner.word(fileName) }
+        kept.insert(KeptDesign(art: found), at: 0)
         if kept.count > AppState.maxKept { kept.removeLast(kept.count - AppState.maxKept) }
         scheduleSave()
         return true
@@ -565,22 +700,22 @@ final class LabModel {
 
     // MARK: Output
 
-    /// The current design with frames that belong to it. Computes them now if the preview is still behind.
-    private func current() -> (design: Design, frames: [Frame], shades: [Shades]?) {
-        if rendered == design && renderedFirmware == firmware && !wholeFrames.isEmpty {
-            return (design, wholeFrames, wholeShades)
+    /// What shows now, with frames that belong to it. Computes them now if the preview is still behind.
+    private func current() -> (art: Composition, frames: [Frame], shades: [Shades]?) {
+        if rendered == art && renderedFirmware == firmware && !wholeFrames.isEmpty {
+            return (art, wholeFrames, wholeShades)
         }
-        let film = FrameRenderer(design).film()
-        return (design, film?.frames ?? [], film?.shades)
+        let film = CompositionRenderer(art).film()
+        return (art, film?.frames ?? [], film?.shades)
     }
 
     var exportName: String {
-        design.name.isEmpty ? "Function" : design.name
+        art.name.isEmpty ? "Function" : art.name
     }
 
     func badgeMagicJSON() -> String {
         let now = current()
-        return Export.badgeMagicJSON(Export.messages(for: now.design, frames: now.frames))
+        return Export.badgeMagicJSON(Export.messages(for: now.art, frames: now.frames))
     }
 
     /// For the share menu: made from the frames on screen, so that building the menu never has to wait.
@@ -590,7 +725,7 @@ final class LabModel {
 
     func editorCode() -> String {
         let now = current()
-        return Export.editorCode(for: now.design, frames: now.frames)
+        return Export.editorCode(for: now.art, frames: now.frames)
     }
 
     func sendToBadge() {
@@ -602,15 +737,15 @@ final class LabModel {
             // for that goes the old way, which the lean firmware takes as well.
             var container: [UInt8]?
             if firmware == .lean {
-                container = try Export.container(for: now.design, frames: now.frames, shades: now.shades)
+                container = try Export.container(for: now.art, frames: now.frames, shades: now.shades)
             }
             // The data for the original firmware goes along whenever it can hold the design, so that the
             // same tap works on a badge that turns out to have it.
             var legacy: [UInt8]?
             if container == nil {
-                legacy = try Export.encode(Export.messages(for: now.design, frames: now.frames))
+                legacy = try Export.encode(Export.messages(for: now.art, frames: now.frames))
             } else if now.shades == nil {
-                legacy = try? Export.encode(Export.messages(for: now.design, frames: now.frames))
+                legacy = try? Export.encode(Export.messages(for: now.art, frames: now.frames))
             }
             send.send(legacy: legacy, container: container, careful: careful)
         } catch let error as ExportError {
@@ -623,8 +758,8 @@ final class LabModel {
     // MARK: Saving
 
     private var state: AppState {
-        AppState(design: design, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned, ledTint: ledTint,
-                 firmware: firmware)
+        AppState(art: art, selected: selectedLayer, kept: kept, careful: careful, hasSent: hasSent, hasTurned: hasTurned,
+                 ledTint: ledTint, firmware: firmware, disabledModes: disabledModes)
     }
 
     private func scheduleSave() {
@@ -651,12 +786,14 @@ final class LabModel {
             guard let self = self else { return }
             self.migration = nil
             guard let old = old else { return }
-            for item in old.kept.reversed() where !self.kept.contains(where: { $0.design == item.design }) {
+            for item in old.kept.reversed() where !self.kept.contains(where: { $0.art == item.art }) {
                 self.kept.insert(item, at: 0)
             }
             if self.kept.count > AppState.maxKept { self.kept.removeLast(self.kept.count - AppState.maxKept) }
             if replaceDesign && !self.hasEdited {
-                self.design = old.design
+                var taken = old.art
+                self.selectedLayer = taken.normalize(selected: old.selected)
+                self.art = taken
                 self.careful = old.careful
                 self.hasSent = old.hasSent
                 self.hasTurned = old.hasTurned

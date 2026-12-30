@@ -92,7 +92,9 @@ final class StoreTests: XCTestCase {
         for preset in Presets.patterns + Presets.solids {
             state.design = Presets.first.mixed(with: preset.design)
             guard let data = try? Store.data(for: state), let again = Store.state(from: data) else { return XCTFail(preset.name) }
-            XCTAssertEqual(again.design, state.design, preset.name)
+            // A shape with a pattern behind it comes back as two layers: the pattern, then the shape.
+            XCTAssertEqual(again.art, Composition(lifting: state.design), preset.name)
+            XCTAssertEqual(again.design, Composition(lifting: state.design).front, preset.name)
         }
     }
 
