@@ -1,74 +1,68 @@
 """The screens to draw. Edit this file and run wire.py again; each screen is a list of zones, top to bottom."""
-from wire import area, bar, group, keys, knobs, send, sheet, stack, tabs, text, tiles
+from wire import area, drawer, keys, knobs, send, tabbar, text, tiles
 
-COLUMNS = 4
+COLUMNS = 3
 TABS = ["Create", "Library", "Live", "Settings"]
-LAYERS = [("2  TEXT  “HI”", "on top"), ("1  PATTERN  Plasma", "")]
+LAYERS = [("2  3D  Cube", "on top"), ("1  PATTERN  Plasma", "")]
 PRESET = dict(zone="preset", widths={"◀": "0 0 36px", "▶": "0 0 36px", "RANDOM": "0 0 64px", "UNDO": "0 0 50px"})
-
-# Each kind of layer is its own instrument, laid out its own way. These are today's panels.
-PATTERN = [
-    area("SCOPE: picture of the pattern, draw the curve", 200, zone="instrument"),
-    keys(["∿", "△", "◿", "⊓", "⊔", "⦧", "SMOOTH"], picked="∿"),
-    knobs(["SHAPE", "SIZE", "AMOUNT", "SPEED", "ANGLE"], zone=""),
-    keys(["MIRROR", "TWIST", "RIPPLE", "PULSE", "INVERT", "OUTPUT", "SHADES"], height=40),
-    keys(["◀", "Plasma", "▶", "RANDOM", "UNDO"], **PRESET),
-]
-SOLID = [
-    area("3D VIEW: drag to turn the shape", 200, zone="instrument"),
-    keys(["SPIN", "SWING", "TUMBLE", "WOBBLE", "BREATHE", "→"], picked="SPIN"),
-    knobs(["SHAPE", "SIZE", "COPIES", "SPEED", "ROLL"], zone=""),
-    keys(["MIRROR", "TWIST", "RIPPLE", "PULSE", "INVERT", "OUTPUT"], height=40),
-    keys(["◀", "Cube", "▶", "RANDOM", "UNDO"], **PRESET),
-]
-WORDS = [
-    area("TEXT: type here, see the frame the badge shows", 200, zone="instrument"),
-    keys(["STILL", "SCROLL", "WORDS", "ROLL UP", "TYPE", "→"], picked="SCROLL"),
-    knobs(["FONT", "LAYOUT", "SPACING", "SPEED"], zone=""),
-    keys(["INVERT", "ALL FONTS"], height=40),
-    keys(["◀", "Headline", "▶", "RANDOM", "UNDO"], **PRESET),
-]
+BADGE = area("BADGE: the result, all layers", 96, zone="badge")
 
 
-def badge(note=""):
-    return area("BADGE: the result, all layers", 96, zone="badge", note=note)
+def pattern(display):
+    return [
+        area("SCOPE: picture of the pattern, draw the curve", display, zone="instrument"),
+        keys(["∿", "△", "◿", "⊓", "⊔", "⦧", "SMOOTH"], picked="∿"),
+        knobs(["SHAPE", "SIZE", "AMOUNT", "SPEED", "ANGLE"], zone=""),
+        keys(["MIRROR", "TWIST", "RIPPLE", "PULSE", "INVERT", "OUTPUT", "SHADES"], height=40),
+        keys(["◀", "Plasma", "▶", "RANDOM", "UNDO"], **PRESET),
+    ]
+
+
+def solid(display):
+    return [
+        area("3D VIEW: drag to turn the shape", display, zone="instrument"),
+        keys(["SPIN", "SWING", "TUMBLE", "WOBBLE", "BREATHE", "→"], picked="SPIN"),
+        knobs(["SHAPE", "SIZE", "COPIES", "SPEED", "ROLL"], zone=""),
+        keys(["MIRROR", "TWIST", "RIPPLE", "PULSE", "INVERT", "OUTPUT"], height=40),
+        keys(["◀", "Cube", "▶", "RANDOM", "UNDO"], **PRESET),
+    ]
 
 
 SCREENS = [
-    ("Main", "A. Today's panel, one LAYERS key", [
-        badge(), *PATTERN,
-        send("Plasma · 6.7 s loop · 5% lit", beside=["LAYERS  2"]),
-        tabs(TABS, "Create"),
+    ("Main", "Drawer closed: its tab sticks out under the badge", [
+        BADGE, drawer(LAYERS, is_open=False), *pattern(230),
+        text("Plasma · 6.7 s loop · 5% lit"),
+        tabbar(TABS, "Create", centre="SEND"),
     ]),
-    ("Solid", "A. LAYERS opens the pile", [
-        badge(),
-        area("instrument of the selected layer, dimmed", 120, zone="instrument"),
-        sheet("LAYERS", [
-            stack(LAYERS, picked="1  PATTERN  Plasma", zone=""),
-            text("Front layer on top. Tap a layer to play its instrument. Drag ≡ to reorder, eye hides it, swipe to delete. Tap the blend word to change it."),
-            keys(["PATTERN", "3D", "TEXT"], zone="", height=54),
-            text("ADD LAYER asks only this: which instrument."),
-        ]),
+    ("Solid", "Drawer open (the default): pattern layer picked", [
+        BADGE, drawer(LAYERS, picked="1  PATTERN  Plasma"), *pattern(150),
+        text("Layer 1 of 2 · Plasma · 6.7 s loop"),
+        tabbar(TABS, "Create", centre="SEND"),
     ]),
-    ("Text", "B. The pile is always under the badge", [
-        badge(),
-        stack(LAYERS, picked="1  PATTERN  Plasma", height=34, add=False),
-        *[p.replace("height: 200px", "height: 124px") for p in PATTERN],
-        send("Plasma · 6.7 s loop · 5% lit", beside=["+ LAYER"]),
-        tabs(TABS, "Create"),
+    ("Text", "Pick the other layer: its instrument takes over", [
+        BADGE, drawer(LAYERS, picked="2  3D  Cube"), *solid(150),
+        text("Layer 2 of 2 · Cube · 6.7 s loop"),
+        tabbar(TABS, "Create", centre="SEND"),
     ]),
-    ("Detail", "C. Tap the badge and it fans out into its layers", [
-        badge(note="tap to close"),
-        stack(LAYERS, picked="1  PATTERN  Plasma"),
-        area("the instrument stays below, dimmed", 150, zone="instrument"),
-        text("Closed, the screen is exactly today's panel. The badge carries a small “2 layers” mark."),
-        send("Plasma · 6.7 s loop · 5% lit"),
-        tabs(TABS, "Create"),
+    ("Detail", "For comparison: SEND as its own row, plain tab bar", [
+        BADGE, drawer(LAYERS, picked="1  PATTERN  Plasma"), *pattern(96),
+        send("Layer 1 of 2 · Plasma · 6.7 s loop"),
+        tabbar(TABS, "Create"),
     ]),
-    ("Look", "Pattern layer: its own instrument", [
-        badge(), *PATTERN, send("Layer 1 of 2 · Plasma", beside=["LAYERS  2"]), tabs(TABS, "Create")]),
-    ("Mix", "3D layer: its own instrument", [
-        badge(), *SOLID, send("Layer 2 of 2 · Cube", beside=["LAYERS  2"]), tabs(TABS, "Create")]),
-    ("Browse", "Text layer: its own instrument", [
-        badge(), *WORDS, send("Layer 2 of 2 · Headline", beside=["LAYERS  2"]), tabs(TABS, "Create")]),
+    ("Look", "Library tab: SEND sends what the badge shows", [
+        area("BADGE: the design you tapped", 96, zone="badge"),
+        keys(["MY DESIGNS", "PATTERN", "3D", "TEXT"], picked="MY DESIGNS", zone="lists"),
+        tiles(12, picked=1),
+        text("Cube and hello · 3 layers · 6.7 s loop"),
+        tabbar(TABS, "Library", centre="SEND"),
+    ]),
+    ("Mix", "Live tab: the middle key becomes START / STOP", [
+        area("BADGE: what the badge shows right now", 96, zone="badge"),
+        area("CAMERA: drag to move, pinch to zoom", 230, zone="instrument"),
+        keys(["CAMERA", "SUBTITLES", "DOOM", "FLIP", "FREEZE"], picked="CAMERA"),
+        knobs(["ZOOM", "BRIGHT", "CONTRAST", "SHADES"], zone=""),
+        keys(["AUTO", "DITHER", "INVERT", "MIRROR"], height=40),
+        text("Press the badge's Bluetooth button, then START."),
+        tabbar(TABS, "Live", centre="START"),
+    ]),
 ]

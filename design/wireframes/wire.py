@@ -106,6 +106,33 @@ def tabs(labels, picked, zone="tab bar"):
             + _row([_box(l, 42, picked=(l == picked)) for l in labels]) + '</div>'))
 
 
+def tabbar(labels, picked, centre="", zone="tab bar"):
+    """A tab bar as iOS has it: an icon above each name. `centre` puts one raised round key in the middle."""
+    def tab(label):
+        colour = PICK if label == picked else INK
+        return (f'<div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; {FONT}; font-size: 9.5px; color: {colour}">'
+                f'<div style="width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid {colour}"></div><span>{html.escape(label)}</span></div>')
+    cells = [tab(l) for l in labels]
+    if centre:
+        key = (f'<div style="flex: 0 0 76px; display: flex; justify-content: center"><div style="width: 68px; height: 68px; margin-top: -26px; border-radius: 50%; '
+               f'background: {INK}; color: #fff; border: 4px solid {PAPER}; box-shadow: 0 0 0 1px {LINE}; display: flex; align-items: center; justify-content: center; '
+               f'font: 700 12px -apple-system, Arial, sans-serif">{html.escape(centre)}</div></div>')
+        cells.insert(len(cells) // 2, key)
+    return ("<!--push-->" + _zone(zone, f'<div style="margin: 0 -10px; padding: 8px 10px 22px; border-top: 1px solid {LINE}; background: #f4f4f6; display: flex; '
+            f'align-items: flex-start">{"".join(cells)}</div>'))
+
+
+def drawer(layers, picked=None, is_open=True, zone="layer drawer"):
+    """The layers as a drawer that slides out from behind the badge. Closed, only its tab sticks out."""
+    grip = lambda words: (f'<div style="align-self: center; width: 120px; height: 18px; margin-top: -1px; border: 1px solid {LINE}; border-top: 0; border-radius: 0 0 9px 9px; '
+                          f'background: {FILL}; {FONT}; font-size: 9px; color: {INK}; display: flex; align-items: center; justify-content: center">{html.escape(words)}</div>')
+    if not is_open:
+        return _zone(zone, f'<div style="display: flex; flex-direction: column; margin-top: -8px">{grip("▾ " + str(len(layers)) + " LAYERS")}</div>')
+    pile = stack(layers, picked=picked, zone="", height=34, add=False)
+    return _zone(zone, f'<div style="display: flex; flex-direction: column; margin-top: -8px"><div style="border: 1px solid {LINE}; border-top: 0; '
+                 f'border-radius: 0 0 8px 8px; background: #f4f4f6; padding: 8px 6px 6px">{pile}</div>{grip("▴  + LAYER")}</div>')
+
+
 def sheet(title, parts, zone="sheet"):
     head = (f'<div style="display: flex; align-items: center"><div style="flex: 1; font: 700 12px -apple-system, Arial, sans-serif; color: {INK}">'
             f'{html.escape(title)}</div>{_box("DONE", 32, "0 0 60px")}</div>')
