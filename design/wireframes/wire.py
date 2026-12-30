@@ -75,10 +75,30 @@ def tiles(count, columns=3, picked=None, zone="tiles"):
     return _zone(zone, f'<div style="display: grid; grid-template-columns: repeat({columns}, minmax(0, 1fr)); gap: 6px">{cells}</div>')
 
 
-def send(status="status line", label="SEND", zone="send bar"):
-    return _zone(zone, f'<div style="display: flex; flex-direction: column; gap: 5px">{text(status)}'
-                 f'<div style="height: 46px; border-radius: 8px; background: {INK}; color: #fff; display: flex; align-items: center; '
-                 f'justify-content: center; font: 700 13px -apple-system, Arial, sans-serif">{html.escape(label)}</div></div>')
+def stack(layers, picked=None, zone="layer stack", height=40, add=True):
+    """The layers as a pile, front layer on top: eye, small picture, name, blend, and a handle to drag."""
+    rows = []
+    for name, blend in layers:
+        on = name == picked
+        edge = f"2px solid {PICK}" if on else f"1px solid {LINE}"
+        cell = lambda w, t: (f'<div style="flex: 0 0 {w}px; height: {height - 12}px; border: 1px solid {LINE}; border-radius: 4px; background: #d9d9de; '
+                             f'display: flex; align-items: center; justify-content: center; font-size: 9px">{t}</div>')
+        rows.append(f'<div style="height: {height}px; box-sizing: border-box; border: {edge}; border-radius: 6px; background: {FILL}; {FONT}; '
+                    f'color: {PICK if on else INK}; display: flex; align-items: center; gap: 6px; padding: 0 6px">'
+                    f'{cell(26, "eye")}{cell(70, "picture")}<span style="flex: 1; text-align: left">{html.escape(name)}</span>'
+                    f'<span style="font-size: 9px; color: #5c5c61">{html.escape(blend)}</span>{cell(22, "≡")}</div>')
+    if add:
+        rows.append(f'<div style="height: {height - 8}px; box-sizing: border-box; border: 1px dashed {LINE}; border-radius: 6px; {FONT}; color: {INK}; '
+                    f'display: flex; align-items: center; justify-content: center">+ ADD LAYER</div>')
+    return _zone(zone, f'<div style="display: flex; flex-direction: column; gap: 4px">{"".join(rows)}</div>')
+
+
+def send(status="status line", label="SEND", zone="send bar", beside=()):
+    """The status line and the send key. `beside` puts keys left of it in the same row."""
+    left = "".join(_box(k, 46, "0 0 96px") for k in beside)
+    return _zone(zone, f'<div style="display: flex; flex-direction: column; gap: 5px">{text(status)}<div style="display: flex; gap: 6px">{left}'
+                 f'<div style="flex: 1; height: 46px; border-radius: 8px; background: {INK}; color: #fff; display: flex; align-items: center; '
+                 f'justify-content: center; font: 700 13px -apple-system, Arial, sans-serif">{html.escape(label)}</div></div></div>')
 
 
 def tabs(labels, picked, zone="tab bar"):
