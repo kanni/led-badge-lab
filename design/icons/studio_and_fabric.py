@@ -14,7 +14,7 @@ P = dict(res=1024, ss=1.25, spp=48, seed=7, out='final.png', led='yellow', bg='a
 if 'square=1' in sys.argv: P.update(rot=0.0, tiltx=0.0, tilty=0.0, view=8.65, cx=.78, cy=.78, R=1.35)      # frame parallel to the icon, seen straight on
 FULL = next((int(a[5:]) for a in sys.argv[1:] if a.startswith('full=')), 0)      # the icon is the badge: this many LEDs each way
 SIDE = 2*1.76 + FULL - 1                                                            # its case, from the LED pitch
-if FULL: P.update(full=0, rot=0.0, tiltx=0.0, tilty=0.0, view=SIDE*1.0039 - .09, cx=-.045, cy=-.045, R=.2237*SIDE, bg='graphite', square=1)
+if FULL: P.update(full=0, rot=0.0, tiltx=0.0, tilty=0.0, clear=.42, lo=.34, view=SIDE*1.0039 - .09, cx=-.045, cy=-.045, R=.2237*SIDE, bg='graphite', square=1)
 for a in sys.argv[1:]:
     k, v = a.split('=', 1); P[k] = type(P[k])(v)
 import bpy
@@ -127,23 +127,18 @@ def mesh(name, v, f, mat, smooth=True):
     if smooth: me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     me.materials.append(mat); o = bpy.data.objects.new(name, me); S.collection.objects.link(o); return o
 W = H = SIDE if FULL else 28.0; R = P['R']
-RWIN = .77                                     # corner radius of the LED window when the case has the icon's corners
 SQ = np.array([(0, 1.52866498), (0, 1.08849296), (0, .86840694), (.07491139, .63149379), (.16905956, .37282383), (.37282383, .16905956),
                (.63149379, .07491139), (.86840694, 0), (1.08849296, 0), (1.52866498, 0)])      # the system's icon corner: distances from its two edges, in radii
-def outline(d, N):
-    """the icon's own outline, inset by d. Past the frame it turns into the LED window with its small corners."""
-    if d >= 1.0:
-        r = max(RWIN - (d - OPEN), .01); c = OPEN + RWIN; a = np.radians(90 - 90*np.arange(N + 1)/N); uv = np.stack([c - r*np.sin(a), c - r*np.cos(a)], 1)
-    else:
-        uv = []
-        for k in range(3):
-            q = SQ[3*k:3*k + 4] * P['R']; t = np.linspace(0, 1, N//3 + 1)[(k > 0):, None]
-            p = q[0]*(1-t)**3 + 3*q[1]*t*(1-t)**2 + 3*q[2]*t*t*(1-t) + q[3]*t**3; g = (q[1]-q[0])*(1-t)**2 + 2*(q[2]-q[1])*t*(1-t) + (q[3]-q[2])*t*t
-            uv.append(p + d * np.stack([-g[:, 1], g[:, 0]], 1) / np.linalg.norm(g, axis=1, keepdims=True))
-        uv = np.concatenate(uv)
-    u, v = uv[:, 0], uv[:, 1]; return np.concatenate([np.stack(q, 1) for q in ((W - u, H - v), (v, H - u), (u, v), (W - v, u))])
+def corner(d, N):
+    """the icon's own corner, d further in: the same curve with a radius that is d smaller, so every rim keeps its width around it"""
+    t = np.linspace(0, 1, N//3 + 1)[:, None]; q = SQ * max(P['R'] - d, .01)
+    return d + np.concatenate([(q[k]*(1-t)**3 + 3*q[k+1]*t*(1-t)**2 + 3*q[k+2]*t*t*(1-t) + q[k+3]*t**3)[(k > 0):] for k in (0, 3, 6)])
+def within(x, y, d):
+    """is this point of the badge inside the icon's outline, d further in?"""
+    u, v = sorted((min(x, W - x), min(y, H - y))); c = corner(d, 48); return u > d and v > np.interp(u, c[:, 0], c[:, 1], right=d)
 def loop(d, z, N=48):
-    if FULL: return [(x, y, z) for x, y in outline(d, N)]
+    if FULL:
+        u, v = corner(d, N).T; return [(x, y, z) for q in ((W - u, H - v), (v, H - u), (u, v), (W - v, u)) for x, y in zip(*q)]
     R = max(P['R'], d + .01); r = R - d; pts = []      # insets deeper than the corner radius stay square
     for (cx, cy, a0) in ((W - R, H - R, 0), (R, H - R, 90), (R, R, 180), (W - R, R, 270)):
         for i in range(N + 1):
@@ -210,9 +205,10 @@ def heat(v):
 def field(i, j):
     """LED index from the visible corner. One spiral arm: it follows the case corner, then curls into the hot core."""
     x, y = (i - (FULL - 1)/2, j - (FULL - 1)/2) if FULL else (i - 3.5, j - 3.1); r = math.hypot(x, y); a = math.atan2(y, x) + 1.0*r - 1.6 + P['phase']
-    if FULL: a = 2*math.atan2(y, x) + 1.6*r - 1.2 + P['phase']      # two arms around the middle of the icon
+    if FULL:      # no arm here but a soft plasma: a hot cloud near the middle, a second one at the lower left edge, many levels between
+        x += .7; y -= .5; q = (math.sin(x/1.6) + math.sin(y/1.9 + 1) + math.sin((x + y)/2.2 + 2) + math.sin(math.hypot(x - 2, y + 3)/1.2 + P['phase'])) / 8 + .5
+        return min(max((q - P['lo']) / (.85 - P['lo']), 0), 1) ** 1.3
     v = (.5 + .5*math.cos(a)) ** 2.4; core = math.exp(-(r / 1.15) ** 2); v = v*(1 - core) + core
-    if FULL: v *= min(max((6.9 - r) / .8, 0), 1)      # the corners stay dark
     return min(max(v * (1 - .05*r) + .06*core, 0), 1)
 UNLIT = lin('F0A070')*.62 if P['led'] == 'yellow' else lin('D9A58C')*.45 + hsv((H0+H1)/2, SAT*.75, .85)*.35
 def led_mat(v):
@@ -254,6 +250,7 @@ A = math.radians(P['chip'])
 for i in range(FULL or 10):
     for j in range(FULL or 10):
         x, y = ox + sx*(FIRST + i), oy + sy*(FIRST + j)
+        if FULL and not within(x, y, OPEN + P['clear']): continue      # no LED where the rounded window leaves no room for one
         v = field(i, j); m = led_mat(v); a = A + rng.normal(0, .012); CH = .90
         put(P_pad, x, y, PZ, a, sc=CH); put(P_body, x, y, PZ + .01, a, mat=m, sc=CH)
         for d in (-.385, .385): put(P_end, x, y, PZ + .01, a + (math.pi if d < 0 else 0), dx=abs(d)*CH, sc=CH)
