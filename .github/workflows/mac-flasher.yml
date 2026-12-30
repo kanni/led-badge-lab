@@ -166,7 +166,7 @@ jobs:
           source="build/wchisp-${WCHISP_VERSION}-source.crate"
           [ -f "$source" ] && files+=("$source")
           case "$GITHUB_REF_NAME" in
-            claude/nice-keller-xe3mnn|claude/funny-franklin-pytsa5)
+            claude/*)
               tag=mac-flasher-preview
               notes="Preview of LED Badge Flasher for the Mac, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Not notarized: see the README for the first launch. Tests: ${{ steps.tests.outcome }}. wchisp: ${{ steps.app.outputs.tool }}."
               gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Mac flasher preview" --notes "$notes"
