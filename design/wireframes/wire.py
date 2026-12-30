@@ -135,6 +135,19 @@ def drawer(layers, picked=None, is_open=True, zone="layer drawer"):
                  f'border-radius: 0 0 8px 8px; background: #f4f4f6; padding: 8px 6px 6px">{pile}</div>{grip("▴  + LAYER")}</div>')
 
 
+def rail(layers, picked=None, is_open=False, left="KEEP", right="SHARE", zone="badge rail"):
+    """A rail fixed under the badge: a key at each end, and between them the pull of the layer drawer.
+    Open, the pile hangs below the rail."""
+    side = lambda label: _box(label, 24, "0 0 58px")
+    pull = _box(("▴  " if is_open else "▾  ") + f"{len(layers)} LAYERS", 24, "0 0 120px")
+    bar = (f'<div style="margin-top: -8px; display: flex; align-items: center; justify-content: space-between; border: 1px solid {LINE}; border-top: 0; '
+           f'border-radius: 0 0 8px 8px; background: #f4f4f6; padding: 5px 6px">{side(left)}{pull}{side(right)}</div>')
+    if not is_open:
+        return _zone(zone, bar)
+    pile = stack(layers, picked=picked, zone="", height=34, add=True)
+    return _zone(zone, f'{bar}<div style="margin: 0 10px; border: 1px solid {LINE}; border-top: 0; border-radius: 0 0 8px 8px; background: #f4f4f6; padding: 6px">{pile}</div>')
+
+
 def sheet(title, parts, zone="sheet"):
     head = (f'<div style="display: flex; align-items: center"><div style="flex: 1; font: 700 12px -apple-system, Arial, sans-serif; color: {INK}">'
             f'{html.escape(title)}</div>{_box("DONE", 32, "0 0 60px")}</div>')
