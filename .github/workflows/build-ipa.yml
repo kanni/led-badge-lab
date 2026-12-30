@@ -1,6 +1,6 @@
 name: Build IPA
 
-# Updates the latest-build release. If the native-swift branch has already built and tested the same app files,
+# Updates the latest-build release. If a preview workflow (native-swift, ui-overhaul) has already built and tested the same app files,
 # only the release version is stamped onto that IPA. Otherwise, and when started by hand, the app is tested and built here.
 on:
   workflow_dispatch:
@@ -44,12 +44,24 @@ jobs:
         run: |
           set -euo pipefail
           build() { echo "$1 The app is built again."; exit 0; }
-          notes=$(gh release view native-swift-preview --json body --jq .body) || build "There is no preview build."
-          grep -q "Tests: success" <<< "$notes" || build "The preview build did not pass its tests."
-          built=$(grep -oE "commit [0-9a-f]{40}" <<< "$notes" | cut -d' ' -f2) || build "The preview build names no commit."
-          git cat-file -e "$built^{commit}" 2>/dev/null || build "The commit of the preview build is not known here."
-          git diff --quiet "$built" HEAD -- App Tests project.yml scripts/build_ipa.sh || build "The app files differ from the preview build."
-          gh release download native-swift-preview --pattern "$IPA" || build "The preview build has no IPA."
+          # True when the preview release $1 holds a tested IPA of the same app files. Sets `built`.
+          tested() {
+            local notes
+            notes=$(gh release view "$1" --json body --jq .body 2>/dev/null) || { echo "$1: there is no preview build."; return 1; }
+            grep -q "Tests: success" <<< "$notes" || { echo "$1: the preview build did not pass its tests."; return 1; }
+            built=$(grep -oE "commit [0-9a-f]{40}" <<< "$notes" | cut -d' ' -f2) || { echo "$1: the preview build names no commit."; return 1; }
+            git cat-file -e "$built^{commit}" 2>/dev/null || { echo "$1: the commit of the preview build is not known here."; return 1; }
+            git diff --quiet "$built" HEAD -- App Tests project.yml scripts/build_ipa.sh || { echo "$1: the app files differ from the preview build."; return 1; }
+            rm -f "$IPA"
+            gh release download "$1" --pattern "$IPA" || { echo "$1: the preview build has no IPA."; return 1; }
+          }
+          built=""
+          found=""
+          for tag in native-swift-preview ui-overhaul-preview; do
+            if tested "$tag"; then found=$tag; break; fi
+          done
+          [ -n "$found" ] || build "No preview build fits."
+          echo "Using the IPA of $found."
           python3 scripts/version_ipa.py "$IPA"
           sha256sum "$IPA"
           gh release view latest-build >/dev/null 2>&1 || build "There is no latest-build release yet."
