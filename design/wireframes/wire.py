@@ -107,16 +107,18 @@ def tabs(labels, picked, zone="tab bar"):
 
 
 def tabbar(labels, picked, centre="", zone="tab bar"):
-    """A tab bar as iOS has it: an icon above each name. `centre` puts one raised round key in the middle."""
+    """A tab bar as iOS has it: an icon above each name. `centre` puts one raised key with its lamp in the middle."""
     def tab(label):
         colour = PICK if label == picked else INK
         return (f'<div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; {FONT}; font-size: 9.5px; color: {colour}">'
                 f'<div style="width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid {colour}"></div><span>{html.escape(label)}</span></div>')
     cells = [tab(l) for l in labels]
     if centre:
-        key = (f'<div style="flex: 0 0 76px; display: flex; justify-content: center"><div style="width: 68px; height: 68px; margin-top: -26px; border-radius: 50%; '
+        lamp = (f'<span style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; display: flex; '
+                f'align-items: center; justify-content: center"><span style="width: 6px; height: 6px; border-radius: 50%; background: #fff"></span></span>')
+        key = (f'<div style="flex: 0 0 124px; display: flex; justify-content: center"><div style="width: 116px; height: 58px; margin-top: -18px; border-radius: 12px; '
                f'background: {INK}; color: #fff; border: 4px solid {PAPER}; box-shadow: 0 0 0 1px {LINE}; display: flex; align-items: center; justify-content: center; '
-               f'font: 700 12px -apple-system, Arial, sans-serif">{html.escape(centre)}</div></div>')
+               f'gap: 8px; font: 700 13px -apple-system, Arial, sans-serif">{lamp}{html.escape(centre)}</div></div>')
         cells.insert(len(cells) // 2, key)
     return ("<!--push-->" + _zone(zone, f'<div style="margin: 0 -10px; padding: 8px 10px 22px; border-top: 1px solid {LINE}; background: #f4f4f6; display: flex; '
             f'align-items: flex-start">{"".join(cells)}</div>'))
