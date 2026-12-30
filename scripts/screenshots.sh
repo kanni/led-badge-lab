@@ -66,3 +66,4 @@ if [ -n "$pad" ]; then
 fi
 
 ls "$out" | wc -l
+
