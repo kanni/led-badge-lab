@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LED Lab for iPhone and iPad</title>
-<meta name="description" content="Make animations, 3D shapes and text for a 44 x 11 Bluetooth LED badge on your iPhone or iPad.">
+<title>LED Lab: an app and a custom firmware for the 44 x 11 LED badge</title>
+<meta name="description" content="An iPhone and iPad app and a custom firmware for the 44 x 11 Bluetooth LED badge: 16 shades per LED, animations of minutes, and a live mode for your camera and your voice.">
 <meta property="og:title" content="LED Lab">
-<meta property="og:description" content="Animations, 3D shapes and text for your LED badge, made on iPhone and iPad.">
+<meta property="og:description" content="An app and a custom firmware for the 44 x 11 LED badge: shades, long animations, live camera and subtitles.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://kanni.github.io/led-badge-lab/">
 <meta property="og:image" content="https://kanni.github.io/led-badge-lab/social.png">
@@ -65,12 +65,9 @@ section { margin: 14px 0; }
 .still::before { content: ""; inset: 0; background: repeating-linear-gradient(115deg, rgb(var(--t)) 0 8%, transparent 8% 13%, rgb(var(--t)) 13% 16%, transparent 16% 25%); -webkit-mask: none; mask: none; }
 .js .still { display: none; }
 
-.hero-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; margin-top: 12px; }
-.dots { display: flex; align-items: center; gap: 2px; }
-.dots .cap { margin-right: 8px; }
-.dot { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; display: grid; place-items: center; }
-.dot::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
-.dot[aria-pressed="true"]::before { box-shadow: 0 0 0 3px var(--well), 0 0 0 5px rgb(var(--c)), 0 0 14px 3px rgba(var(--c), .55); }
+.hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 12px; }
+.hero-row .keys { margin: 0; flex: 1 1 300px; }
+.hero-row .note { margin: 0; flex: 1 1 300px; }
 .readout { color: var(--lit); font: 700 13px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 
 /* The curve display */
@@ -91,12 +88,14 @@ button, .key { font: inherit; }
 .key.light { color: #14161a; background: linear-gradient(#e6e6e6, #b8b8b8); border-color: rgba(255,255,255,.9) rgba(255,255,255,.4) rgba(0,0,0,.35); }
 .key.light:hover { color: #000; }
 .key.light:active { background: linear-gradient(#9e9e9e, #a8a8a8); }
-.keys .key { flex: 1; padding: 0; min-width: 0; }
+.keys .key { flex: 1; padding: 0 6px; min-width: 0; }
 .keys .key[aria-pressed="true"] { color: var(--lit); box-shadow: inset 0 -2px 0 rgb(var(--t)), 0 1px 2px rgba(0,0,0,.5); }
 .keys svg { width: 30px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* What it does */
 .features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
+.lead { margin: 0; max-width: 46em; }
+.lead + .lead { margin-top: 12px; }
 .features .module { padding: 18px; }
 .features p, .features ul { margin: 0; font-size: 16px; line-height: 1.5; }
 .features ul { padding-left: 18px; }
@@ -105,13 +104,30 @@ button, .key { font: inherit; }
 b { color: #fff; font-weight: 600; }
 .names { font: 700 13px/1.6 var(--mono); letter-spacing: .04em; color: var(--lit); }
 
-/* Screenshots: any number of phone pictures, then one wide iPad picture. A picture that is missing hides itself. */
-.shots { display: flex; justify-content: center; gap: 18px; margin: 0; padding: 0; list-style: none; }
-.shots li { flex: 0 1 226px; min-width: 0; }
-.shots img, .wide img { display: block; width: 100%; height: auto; border-radius: 22px; background: #000; box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--edge); }
-.shots span, .wide figcaption { display: block; margin-top: 12px; text-align: center; }
-.wide { margin: 26px auto 0; max-width: 720px; }
+/* Stock or custom: a small table */
+.compare { width: 100%; border-collapse: collapse; margin: 18px 0 0; font-size: 16px; line-height: 1.45; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-top: 1px solid var(--edge); }
+.compare thead th { border-top: 0; padding-top: 0; color: var(--soft); font-size: 12px; letter-spacing: .09em; text-transform: uppercase; }
+.compare thead th:last-child { color: var(--lit); }
+.compare tbody th { font-weight: 400; color: var(--soft); width: 28%; }
+.compare td:last-child { color: #fff; padding-right: 0; }
+.twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.twocol p, .twocol ul { margin: 0; font-size: 16px; line-height: 1.5; }
+.twocol ul { padding-left: 18px; }
+.twocol li { margin: 0 0 6px; }
+.twocol li::marker { color: rgb(var(--t)); }
+
+/* The app: words on one side, two phone pictures on the other. A picture that is missing hides itself. */
+.tour { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 28px; align-items: center; margin-top: 14px; }
+.tour.flip .copy { order: 2; }
+.tour p { margin: 0 0 10px; max-width: 30em; }
+.tour p:last-child { margin-bottom: 0; }
+.shots { display: flex; justify-content: center; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.shots li { flex: 1 1 0; min-width: 0; max-width: 220px; }
+.shots img, .wide img { display: block; width: 100%; height: auto; border-radius: 20px; background: #000; box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--edge); }
+.wide { margin: 0 auto; max-width: 760px; }
 .wide img { border-radius: 14px; }
+.wide figcaption { display: block; margin-top: 12px; text-align: center; }
 
 /* Install */
 .command { display: flex; gap: 8px; margin: 0 0 12px; }
@@ -135,15 +151,16 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
   .badge { padding: 4px; border-radius: 11px; }
   .glass { border-radius: 7px; }
   .screen { height: 150px; }
-  .shots { justify-content: flex-start; overflow-x: auto; margin: 0 -14px; padding: 3px 14px 10px; scroll-snap-type: x mandatory; scroll-padding: 14px; gap: 14px; }
-  .shots li { flex: 0 0 62%; max-width: 250px; scroll-snap-align: start; }
+  .tour { grid-template-columns: 1fr; gap: 16px; }
+  .tour.flip .copy { order: 0; }
+  .twocol { grid-template-columns: 1fr; }
+  .compare { font-size: 15px; }
+  .compare th, .compare td { padding-right: 10px; }
   .install .key.wide-key { display: flex; }
 }
 @media (max-width: 520px) {
   .features { grid-template-columns: 1fr; }
   .command { flex-direction: column; }
-  .dot { width: 32px; height: 36px; }
-  .dots .cap { margin-right: 4px; }
 }
 </style>
 </head>
@@ -153,33 +170,27 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
     <img src="icon.png" alt="" width="84" height="84">
     <div>
       <h1>LED Lab</h1>
-      <p>Make animations, 3D shapes and text for a 44&nbsp;x&nbsp;11 Bluetooth LED badge on your iPhone or iPad.</p>
+      <p>An iPhone and iPad app for the 44&nbsp;x&nbsp;11 Bluetooth LED badge, and a custom firmware that lets the badge do far more than it could when you bought it.</p>
     </div>
   </header>
 
-  <section class="module" aria-label="Live preview">
+  <section class="module" aria-label="The same pattern on both firmwares">
     <div class="badge">
       <div class="glass">
-        <canvas id="led" role="img" aria-label="An LED badge with 44 by 11 lights showing a moving pattern of slanted stripes"></canvas>
+        <canvas id="led" role="img" aria-label="An LED badge with 44 by 11 lights showing moving slanted stripes with soft edges"></canvas>
         <div class="still" role="img" aria-label="An LED badge with 44 by 11 lights showing slanted stripes"></div>
       </div>
     </div>
-    <div class="hero-row">
-      <div class="dots" id="dots" role="group" aria-label="LED color" hidden>
-        <span class="cap" aria-hidden="true">Color</span>
-        <button type="button" class="dot" style="--c:255,199,13" data-lit="#ffdd73" aria-pressed="true" aria-label="Yellow"></button>
-        <button type="button" class="dot" style="--c:255,59,48" data-lit="#ff9690" aria-pressed="false" aria-label="Red"></button>
-        <button type="button" class="dot" style="--c:51,237,82" data-lit="#8af59a" aria-pressed="false" aria-label="Green"></button>
-        <button type="button" class="dot" style="--c:64,133,255" data-lit="#8db5ff" aria-pressed="false" aria-label="Blue"></button>
-        <button type="button" class="dot" style="--c:179,77,255" data-lit="#d49bff" aria-pressed="false" aria-label="Purple"></button>
-        <button type="button" class="dot" style="--c:230,240,255" data-lit="#eef4ff" aria-pressed="false" aria-label="White"></button>
+    <div class="hero-row" id="hero" hidden>
+      <div class="keys" role="group" aria-label="Firmware">
+        <button type="button" class="key" data-fw="stock" aria-pressed="false">Stock firmware</button>
+        <button type="button" class="key" data-fw="custom" aria-pressed="true">Custom firmware</button>
       </div>
-      <p class="note" style="margin:0">One color for everything that glows, like the LEDs on your badge.</p>
+      <p class="note" id="fwnote">16 levels of brightness for every LED.</p>
     </div>
     <div class="scope" id="scope" hidden>
       <div class="screen">
         <canvas id="plot" role="img" aria-label="The curve that builds the pattern. Draw on it to change it, or use the shape keys below."></canvas>
-        <span class="readout lit" id="share" aria-hidden="true"></span>
         <span class="readout" id="hint">Draw a curve here</span>
       </div>
       <div class="keys" role="group" aria-label="Curve shape">
@@ -192,54 +203,120 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
     </div>
   </section>
 
-  <section aria-labelledby="what">
+  <section aria-labelledby="firmware">
     <div class="module">
-      <h2 id="what">What it does</h2>
-      <p style="margin:0;max-width:44em">Pick a starting point, change it step by step, and tap <b>Send to Badge</b>. It works offline and needs no account.</p>
+      <h2 id="firmware">What the custom firmware adds</h2>
+      <p class="lead">Out of the box, every LED on the badge is either on or off, and an animation ends after 40 frames. Our <a href="https://github.com/kanni/led-badge-firmware">firmware</a> replaces the one on the badge, and the app uses everything it offers.</p>
     </div>
     <div class="features">
       <div class="module">
-        <h3>Patterns</h3>
-        <p>Shape a curve with your finger and it builds the pattern. Turn the knobs and press the lamp keys to change it. 26 presets and 11 instrument presets to start from.</p>
-        <p class="names" style="margin-top:10px">SHAPE SIZE AMOUNT SPEED ANGLE<br>MIRROR TWIST RIPPLE PULSE INVERT OUTPUT</p>
+        <h3>Shades</h3>
+        <p>Every LED has <b>16 levels of brightness</b>. Patterns get gradients and soft edges, and a 3D shape can stand in front of a dimmed backdrop.</p>
       </div>
       <div class="module">
-        <h3>3D shapes</h3>
-        <p>Shapes that spin, swing, tumble, bounce or fly towards you. Turn them by dragging, show up to five copies, and put a pattern behind them.</p>
+        <h3>Long animations</h3>
+        <p>Up to <b>1395 frames in place of 40</b>, or 465 with shades. At the slowest speed that is more than seven minutes where the stock firmware stops after 13 seconds.</p>
       </div>
       <div class="module">
-        <h3>Text</h3>
-        <p>18 pixel fonts that fit 11 rows. Two lines, double height or double width. Seven movements, from scroll to typewriter, wave and blink.</p>
+        <h3>Live camera</h3>
+        <p>The badge shows what your <b>camera</b> sees, as you film it. Drag a frame over the picture to choose the part, pinch to zoom, and set brightness and contrast.</p>
       </div>
       <div class="module">
-        <h3>And also</h3>
+        <h3>Live subtitles</h3>
+        <p>The badge shows <b>what you say</b>, as a line of text that follows your voice. Pick the font, the speed and the language.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="module" aria-labelledby="which">
+    <h2 id="which">Do I need the custom firmware?</h2>
+    <p class="lead"><b>No.</b> The app works with the badge as it comes: patterns, 3D shapes and text all go to it, with nothing to install on the badge. The app asks the badge which firmware it runs each time it connects, and makes what that firmware can play.</p>
+    <table class="compare">
+      <thead>
+        <tr><th scope="col"><span class="mono" aria-hidden="true">&nbsp;</span></th><th scope="col">Stock firmware</th><th scope="col">Custom firmware</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Patterns, 3D shapes, text</th><td>Yes</td><td>Yes</td></tr>
+        <tr><th scope="row">Each LED</th><td>On or off</td><td>16 levels of brightness</td></tr>
+        <tr><th scope="row">Longest animation</th><td>40 frames</td><td>1395 frames, 465 with shades</td></tr>
+        <tr><th scope="row">Scrolling text</th><td>Up to 200 characters</td><td>Up to 200 characters</td></tr>
+        <tr><th scope="row">Live camera and subtitles</th><td>No</td><td>Yes</td></tr>
+        <tr><th scope="row">Thin lines and filled areas</th><td>Thin lines are brighter</td><td>Equally bright</td></tr>
+        <tr><th scope="row">Setting up</th><td>Nothing</td><td>Flash the badge once over USB</td></tr>
+      </tbody>
+    </table>
+    <div class="twocol">
+      <div>
+        <h3>With the stock firmware</h3>
         <ul>
-          <li>A live preview in yellow, red, green, blue, purple or white</li>
-          <li>Random designs, undo and redo</li>
-          <li>Keep, rename and share your designs</li>
-          <li>iPhone and iPad</li>
+          <li>Texts that type, roll or go word by word are cut off after 40 frames, so keep them short. Scrolling text is not affected: the badge moves it itself.</li>
+          <li>Patterns are dithered to on and off, as in the preview above.</li>
+          <li>The <b>Shades</b> and <b>Live</b> keys need the custom firmware.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Before you flash</h3>
+        <ul>
+          <li>The firmware is for <b>two boards only</b>, both with a CH582M chip and two keys: the USB-C badge and the older Micro USB badge. <a href="https://github.com/kanni/led-badge-firmware#readme">Check yours</a> first.</li>
+          <li>It replaces the firmware on the badge. The badge then plays what an app sends and nothing else: its built-in effects are gone.</li>
+          <li>Other Badge Magic apps still work, for scrolling text, still pictures and animations.</li>
+          <li>Bluetooth is off until you press the key next to the USB port.</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <section class="module" aria-labelledby="shots">
-    <h2 id="shots">Screenshots</h2>
-    <!-- To change the pictures, replace the files in docs/screens/. Sizes may differ; a missing file hides its entry. -->
-    <ul class="shots" tabindex="0" aria-label="Screenshots">
-      <li><img src="screens/home.png" width="585" height="1266" loading="lazy" alt="The first screen with a pattern" onerror="this.closest('li').hidden=true"><span class="cap">Patterns</span></li>
-      <li><img src="screens/home3d.png" width="585" height="1266" loading="lazy" alt="The first screen with a 3D cube" onerror="this.closest('li').hidden=true"><span class="cap">3D shapes</span></li>
-      <li><img src="screens/text.png" width="585" height="1266" loading="lazy" alt="The first screen with a text" onerror="this.closest('li').hidden=true"><span class="cap">Text</span></li>
-      <li><img src="screens/presets.png" width="585" height="1266" loading="lazy" alt="The presets with moving previews" onerror="this.closest('li').hidden=true"><span class="cap">Presets</span></li>
+  <section class="module" aria-labelledby="app">
+    <h2 id="app">The app</h2>
+    <p class="lead">LED Lab works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, and tap <b>Send</b>. It works offline and needs no account.</p>
+  </section>
+
+  <!-- To change the pictures, replace the files in docs/screens/. Sizes may differ; a missing file hides its entry. -->
+  <section class="module tour" aria-labelledby="patterns">
+    <div class="copy">
+      <h3 id="patterns">Patterns</h3>
+      <p>Draw one wave with your finger, and the app sweeps it over the badge as lines, rings, rays or a spiral.</p>
+      <p>Five knobs set shape, size, amount, speed and angle. Six keys mirror, twist, ripple, pulse and invert. There are 37 presets to start from, and you can open any of them and write your own formula.</p>
+    </div>
+    <ul class="shots">
+      <li><img src="screens/home.png" width="585" height="1266" loading="lazy" alt="The pattern screen: the badge, the wave you draw, knobs and keys" onerror="this.closest('li').hidden=true"></li>
+      <li><img src="screens/presets.png" width="585" height="1266" loading="lazy" alt="The presets, each with a moving preview" onerror="this.closest('li').hidden=true"></li>
     </ul>
+  </section>
+
+  <section class="module tour flip" aria-labelledby="solids">
+    <div class="copy">
+      <h3 id="solids">3D shapes</h3>
+      <p>22 shapes, from a cube to a ringed planet, that spin, swing, tumble, wobble or breathe.</p>
+      <p>Turn them by dragging, show up to five copies, and put a pattern behind them.</p>
+    </div>
+    <ul class="shots">
+      <li><img src="screens/home3d.png" width="585" height="1266" loading="lazy" alt="The 3D screen with a spinning cube" onerror="this.closest('li').hidden=true"></li>
+      <li><img src="screens/shapes.png" width="585" height="1266" loading="lazy" alt="The list of 3D shapes" onerror="this.closest('li').hidden=true"></li>
+    </ul>
+  </section>
+
+  <section class="module tour" aria-labelledby="text">
+    <div class="copy">
+      <h3 id="text">Text</h3>
+      <p>18 pixel fonts that fit the 11 rows, from tiny to poster size. The tiny ones leave room for two lines.</p>
+      <p>Text can stand still, scroll, come word by word, roll up, type itself, wave or blink. Accents work, and common emoji turn into small symbols.</p>
+    </div>
+    <ul class="shots">
+      <li><img src="screens/text.png" width="585" height="1266" loading="lazy" alt="The text screen with a scrolling Hello and a heart" onerror="this.closest('li').hidden=true"></li>
+      <li><img src="screens/textTwo.png" width="585" height="1266" loading="lazy" alt="Text on two lines" onerror="this.closest('li').hidden=true"></li>
+    </ul>
+  </section>
+
+  <section class="module" aria-label="On iPad">
     <figure class="wide">
-      <img src="screens/ipad.png" width="1230" height="967" loading="lazy" alt="LED Lab on an iPad" onerror="this.closest('figure').hidden=true">
-      <figcaption class="cap">On iPad</figcaption>
+      <img src="screens/ipad.png" width="1230" height="967" loading="lazy" alt="LED Lab on an iPad" onerror="this.closest('section').hidden=true">
+      <figcaption class="cap">The same on iPad, side by side</figcaption>
     </figure>
   </section>
 
   <section class="module install" aria-labelledby="install">
-    <h2 id="install">Install</h2>
+    <h2 id="install">Install the app</h2>
     <p>With <a href="https://github.com/FrizzleM/siboot">siboot</a> 2.6 or later set up, paste this in a-Shell:</p>
     <div class="command">
       <code id="command" tabindex="0">siboot install https://github.com/kanni/led-badge-lab/releases/download/latest-build/LEDFunctionLab-unsigned.ipa</code>
@@ -249,10 +326,21 @@ footer .links { display: flex; flex-wrap: wrap; gap: 6px 24px; }
     <p><a href="altstore://source?url=https%3A%2F%2Fkanni.github.io%2Fled-badge-lab%2Faltstore.json">Add to AltStore Classic</a> or copy the <a href="altstore.json">source link</a> into siboot under Tools → Sources.</p>
     <p class="note">Needs iOS 17 or later. The IPA is unsigned, so it has to be signed with your own Apple Account. SideStore, AltStore and Sideloadly can do that too. <a href="https://github.com/kanni/led-badge-lab#install">All steps</a></p>
   </section>
+
+  <section class="module install" aria-labelledby="flash">
+    <h2 id="flash">Flash the custom firmware</h2>
+    <p>This is optional, and you do it once, over a USB cable that carries data.</p>
+    <ol style="margin:0 0 12px;padding-left:22px">
+      <li>Download the file for your board from the <a href="https://github.com/kanni/led-badge-firmware/releases/tag/latest-build">firmware releases</a>: one is for the USB-C badge, one for the Micro USB badge.</li>
+      <li>On a Mac, open <a href="https://github.com/kanni/led-badge-lab#flash-firmware-from-a-mac">LED Badge Flasher</a>, choose the file and press <b>Flash Badge</b>. On other computers, <a href="https://github.com/ch32-rs/wchisp">wchisp</a> does the same from the command line.</li>
+      <li>Hold the key next to the USB port for 3 seconds.</li>
+    </ol>
+    <p class="note">Only flash a badge that is one of the two supported boards. The <a href="https://github.com/kanni/led-badge-firmware#readme">firmware's own page</a> says how to tell, and what the keys do afterwards.</p>
+  </section>
 </main>
 <footer>
-  <p class="links"><a href="https://github.com/kanni/led-badge-lab">Source code on GitHub</a> <a href="https://github.com/kanni/led-badge-lab#build-it-yourself">Build it yourself</a></p>
-  <p class="note">Free and open source under the <a href="https://github.com/kanni/led-badge-lab/blob/main/LICENSE">MIT License</a>. Not connected to any badge maker.</p>
+  <p class="links"><a href="https://github.com/kanni/led-badge-lab">The app on GitHub</a> <a href="https://github.com/kanni/led-badge-firmware">The firmware on GitHub</a> <a href="https://github.com/kanni/led-badge-lab#build-it-yourself">Build it yourself</a></p>
+  <p class="note">Free and open source, see the <a href="https://github.com/kanni/led-badge-lab#license-and-credits">licences</a>. Not connected to any badge maker or to Badge Magic.</p>
 </footer>
 <script>
 const button = document.getElementById("copy"), command = document.getElementById("command");
@@ -267,14 +355,15 @@ button.addEventListener("click", async () => {
   setTimeout(() => { button.textContent = "Copy"; }, 2000);
 });
 
-// The live badge: one curve, swept over 44 x 11 LEDs as slanted lines and dithered to on and off.
+// The live badge: one curve, swept over 44 x 11 LEDs as slanted lines. The stock firmware gets it dithered
+// to on and off, the custom firmware in 16 levels of brightness.
 (() => {
   const W = 44, H = 11, N = 48, TAU = Math.PI * 2;
   const led = document.getElementById("led"), plot = document.getElementById("plot");
   const lc = led.getContext && led.getContext("2d"), pc = plot.getContext && plot.getContext("2d");
   if (!lc || !pc) { document.documentElement.className = ""; return; }
-  const root = document.documentElement, dots = document.getElementById("dots"), scope = document.getElementById("scope"), share = document.getElementById("share");
-  dots.hidden = scope.hidden = false;
+  const hero = document.getElementById("hero"), scope = document.getElementById("scope"), note = document.getElementById("fwnote");
+  hero.hidden = scope.hidden = false;
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -286,23 +375,23 @@ button.addEventListener("click", async () => {
     square: u => u < .5 ? .9 : -.9,
     steps: u => -0.9 + 0.6 * Math.floor(u * 4),
   };
-  const curve = new Float32Array(N), on = new Uint8Array(W * H);
+  const curve = new Float32Array(N), on = new Uint8Array(W * H); // on: the level of each LED, 0 to 15
   for (let i = 0; i < N; i++) { const u = i / N; curve[i] = .78 * Math.sin(TAU * u) + .2 * Math.sin(2 * TAU * u + 1.2); }
-  let tint = [255, 199, 13], time = .35, last = 0, raf = 0, dirty = true, dpr = 1;
+  const tint = [255, 199, 13];
+  let shades = true, time = .35, last = 0, raf = 0, dirty = true, dpr = 1;
 
   const at = p => { p = (p - Math.floor(p)) * N; const i = p | 0, f = p - i; return curve[i] * (1 - f) + curve[(i + 1) % N] * f; };
   // The LED colour: mul darkens it, white mixes in white, alpha makes it clear.
   const tc = (mul = 1, white = 0, alpha = 1) => "rgba(" + tint.map(v => Math.round(v * mul + (255 - v * mul) * white)).join(",") + "," + alpha + ")";
 
   function frame() {
-    let changed = dirty, count = 0;
+    let changed = dirty;
     for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
-      const v = at(((x - 21.5) * CA + (y - 5) * SA) / PERIOD - time), k = x * H + y;
-      const o = v * .8 + .5 > (BAYER[(x & 3) * 4 + (y & 3)] + .5) / 16 ? 1 : 0;
-      count += o;
+      const v = at(((x - 21.5) * CA + (y - 5) * SA) / PERIOD - time) * .8 + .5, k = x * H + y;
+      const o = shades ? Math.round(Math.max(0, Math.min(1, v)) * 15) : v > (BAYER[(x & 3) * 4 + (y & 3)] + .5) / 16 ? 15 : 0;
       if (o !== on[k]) { on[k] = o; changed = true; }
     }
-    if (changed) { drawBadge(); share.textContent = Math.round(count / (W * H) * 100) + "% lit"; }
+    if (changed) drawBadge();
   }
 
   function chip(p, cx, cy, a, b) { // a leaning rectangle, 30 degrees to the right
@@ -313,19 +402,21 @@ button.addEventListener("click", async () => {
   function drawBadge() {
     const w = led.width / dpr, cell = w / 45.5, c = lc;
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, w); c.translate(cell * .75, cell * .75);
-    const far = new Path2D, near = new Path2D, lit = new Path2D, cores = new Path2D, halo = new Path2D, glow = new Path2D;
-    const is = (x, y) => x >= 0 && x < W && y >= 0 && y < H && on[x * H + y];
+    // One set of shapes for each level, so that 484 LEDs take 16 fills and not 484.
+    const dark = new Path2D, lit = [], cores = [], halo = [], glow = [];
     for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
-      const cx = (x + .5) * cell, cy = (y + .5) * cell;
-      if (on[x * H + y]) {
-        chip(lit, cx, cy, .26 * cell, .4 * cell); chip(cores, cx, cy, .13 * cell, .21 * cell);
-        halo.moveTo(cx + cell * .62, cy); halo.arc(cx, cy, cell * .62, 0, TAU);
-        glow.moveTo(cx + cell, cy); glow.arc(cx, cy, cell, 0, TAU);
-      } else chip(is(x - 1, y) || is(x + 1, y) || is(x, y - 1) || is(x, y + 1) ? near : far, cx, cy, .2 * cell, .37 * cell);
+      const cx = (x + .5) * cell, cy = (y + .5) * cell, l = on[x * H + y];
+      chip(dark, cx, cy, .2 * cell, .37 * cell);
+      if (!l) continue;
+      if (!lit[l]) { lit[l] = new Path2D; cores[l] = new Path2D; halo[l] = new Path2D; glow[l] = new Path2D; }
+      chip(lit[l], cx, cy, .26 * cell, .4 * cell); chip(cores[l], cx, cy, .13 * cell, .21 * cell);
+      halo[l].moveTo(cx + cell * .62, cy); halo[l].arc(cx, cy, cell * .62, 0, TAU);
+      glow[l].moveTo(cx + cell, cy); glow[l].arc(cx, cy, cell, 0, TAU);
     }
-    c.fillStyle = tc(1, 0, .14); c.fill(glow); c.fillStyle = tc(1, 0, .3); c.fill(halo);
-    c.fillStyle = tc(.2, .25); c.fill(far); c.fillStyle = tc(.34, .08); c.fill(near);
-    c.fillStyle = tc(); c.fill(lit); c.fillStyle = tc(1, .75); c.fill(cores);
+    const light = l => Math.pow(l / 15, 1.6);
+    for (let l = 1; l < 16; l++) if (lit[l]) { c.fillStyle = tc(1, 0, .14 * light(l)); c.fill(glow[l]); c.fillStyle = tc(1, 0, .3 * light(l)); c.fill(halo[l]); }
+    c.fillStyle = tc(.2, .25); c.fill(dark);
+    for (let l = 1; l < 16; l++) if (lit[l]) { c.fillStyle = tc(1, 0, light(l)); c.fill(lit[l]); c.fillStyle = tc(1, .75, light(l) * light(l)); c.fill(cores[l]); }
     dirty = false;
   }
 
@@ -368,12 +459,12 @@ button.addEventListener("click", async () => {
   }
   const changed = () => { dirty = true; frame(); drawPlot(); };
 
-  // Colour dots: the whole page takes the colour through two CSS variables.
-  dots.addEventListener("click", e => {
-    const d = e.target.closest(".dot"); if (!d) return;
-    for (const o of dots.querySelectorAll(".dot")) o.setAttribute("aria-pressed", o === d);
-    const t = d.style.getPropertyValue("--c");
-    tint = t.split(",").map(Number); root.style.setProperty("--t", t); root.style.setProperty("--lit", d.dataset.lit);
+  // The two firmware keys: the same pattern, as each firmware shows it.
+  const NOTES = { stock: "Every LED is on or off, so the app dithers the pattern.", custom: "16 levels of brightness for every LED." };
+  hero.addEventListener("click", e => {
+    const k = e.target.closest("[data-fw]"); if (!k) return;
+    for (const o of hero.querySelectorAll("[data-fw]")) o.setAttribute("aria-pressed", o === k);
+    shades = k.dataset.fw === "custom"; note.textContent = NOTES[k.dataset.fw];
     changed();
   });
 
