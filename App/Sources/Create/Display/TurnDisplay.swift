@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where the badge lies on the glass of the turning pad: as wide as the glass, in the middle of its height.
+/// Where the badge lies on the glass of the turning pad: in the middle, as wide as the glass, or smaller when the glass is too low for that.
 struct TurnLayout {
     static let inset: CGFloat = 8
 
@@ -13,10 +13,10 @@ struct TurnLayout {
     init(size: CGSize) {
         self.size = size
         let width: CGFloat = max(size.width - 2 * TurnLayout.inset, 44)
-        let unit: CGFloat = width / CGFloat(Badge.width)
-        let height: CGFloat = unit * CGFloat(Badge.height)
+        let room: CGFloat = max(size.height - 2 * TurnLayout.inset, 11)
+        let unit: CGFloat = min(width / CGFloat(Badge.width), room / CGFloat(Badge.height))
         self.unit = unit
-        origin = CGPoint(x: (size.width - width) / 2, y: (size.height - height) / 2)
+        origin = CGPoint(x: (size.width - unit * CGFloat(Badge.width)) / 2, y: (size.height - unit * CGFloat(Badge.height)) / 2)
     }
 
     /// The part of the glass that the badge shows.
@@ -46,12 +46,14 @@ struct TurnPainter {
         guard unit > 1 else { return }
         let above: Int = max(Int((layout.origin.y / unit).rounded(.up)), 0)
         let below: Int = max(Int(((layout.size.height - layout.badge.maxY) / unit).rounded(.up)), 0)
+        let beside: Int = max(Int((layout.origin.x / unit).rounded(.down)), 0)
         var inside = Path()
         var outside = Path()
         for row in (-above)..<(Badge.height + below) {
             let y: CGFloat = layout.origin.y + (CGFloat(row) + 0.5) * unit
-            let isBadge: Bool = row >= 0 && row < Badge.height
-            for column in 0..<Badge.width {
+            let isRow: Bool = row >= 0 && row < Badge.height
+            for column in (-beside)..<(Badge.width + beside) {
+                let isBadge: Bool = isRow && column >= 0 && column < Badge.width
                 let x: CGFloat = layout.origin.x + (CGFloat(column) + 0.5) * unit
                 let dot = CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)
                 if isBadge {
@@ -226,7 +228,7 @@ struct TurnDisplay: View {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { timeline in
                 picture(layout: layout, settings: settings, date: timeline.date)
             }
-            lettering(settings: settings)
+            lettering(settings: settings, hasRoom: layout.size.height >= 110)
                 .frame(width: layout.size.width, height: layout.size.height)
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
@@ -252,7 +254,8 @@ struct TurnDisplay: View {
         .allowsHitTesting(false)
     }
 
-    private func lettering(settings: SolidSettings) -> some View {
+    /// A low glass belongs to the shape alone; `hasRoom` is false there and the captions stay away.
+    private func lettering(settings: SolidSettings, hasRoom: Bool) -> some View {
         let angles: String = "TILT \(Editing.number(settings.rx))°  TURN \(Editing.number(settings.ry))°"
         return ZStack {
             Color.clear
@@ -261,14 +264,18 @@ struct TurnDisplay: View {
             ReadoutPlate(readout: readout)
         }
         .overlay(alignment: .bottomLeading) {
-            GlassCaption(text: "DRAG TO TURN")
-                .padding(.leading, 10)
-                .padding(.bottom, 6)
+            if hasRoom {
+                GlassCaption(text: "DRAG TO TURN")
+                    .padding(.leading, 10)
+                    .padding(.bottom, 6)
+            }
         }
         .overlay(alignment: .bottomTrailing) {
-            GlassCaption(text: angles)
-                .padding(.trailing, 10)
-                .padding(.bottom, 6)
+            if hasRoom {
+                GlassCaption(text: angles)
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 6)
+            }
         }
         .allowsHitTesting(false)
     }

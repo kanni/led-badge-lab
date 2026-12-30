@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Keeping, sharing and copying what the badge would show.
+/// Sharing and copying what the badge would show.
 struct ShareSheet: View {
     let model: LabModel
     @Environment(\.ledTint) private var tint
@@ -18,7 +18,6 @@ struct ShareSheet: View {
         PanelSheet(title: "SHARE", name: "Share", detents: [.medium]) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    keepRow
                     badgeMagicRow
                     designRow
                     copyRow
@@ -43,14 +42,6 @@ struct ShareSheet: View {
                 .foregroundStyle(Panel.dim)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
-        }
-    }
-
-    private var keepRow: some View {
-        row("Keeps everything that shows, with all its layers, in the Library.") {
-            PanelActionKey(title: "KEEP IN MY DESIGNS", name: "Keep in My Designs", symbol: "bookmark") {
-                model.keep()
-            }
         }
     }
 

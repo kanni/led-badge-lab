@@ -8,7 +8,7 @@
   <img src="docs/patterns.gif" width="700" alt="Six moving patterns on LED badges">
 </p>
 
-LED Lab is a native SwiftUI app that works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, and tap **Send**. It works offline, needs no account, and needs iOS 17 or later.
+LED Lab is a native SwiftUI app that works like a small instrument: the badge at the top, a display you draw on, a row of knobs and a few keys. Pick a starting point, shape it, stack up to four layers, and tap **Send**. It works offline, needs no account, and needs iOS 17 or later.
 
 <p align="center">
   <img src="docs/screens/home.png" width="24%" alt="The first screen with a pattern">
@@ -23,10 +23,10 @@ LED Lab is a native SwiftUI app that works like a small instrument: the badge at
 
 Draw one wave with your finger and the app sweeps it over the badge as lines, rings, rays, a spiral and more. The display shows the wave, the field it makes, and the level above which the LEDs light. Five knobs set shape, size, amount, speed and angle; six keys add mirror, twist, ripple, pulse, invert and the output style.
 
-Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six layers of functions. Change the size, amount, speed and symmetry, or open a layer and write your own formula. The signal scope shows how a formula turns into LEDs.
+Vortexes, plasma, kaleidoscopes and more: 26 presets, each built from up to six functions. Change the size, amount, speed and symmetry, or open a function and write your own formula. The signal scope shows how a formula turns into LEDs.
 
 <p align="center">
-  <img src="docs/screens/layer.png" width="24%" alt="One layer of a pattern with its sliders">
+  <img src="docs/screens/layer.png" width="24%" alt="One function of a pattern with its faders">
   <img src="docs/screens/scope.png" width="24%" alt="The signal scope">
 </p>
 
@@ -74,11 +74,20 @@ A badge with the [lean firmware](https://github.com/kanni/led-badge-firmware) ca
 
 The app asks the badge which firmware it runs each time it connects, and follows the answer. **Settings > Badge** shows the choice and lets you change it by hand.
 
+### Layers
+
+A design is a pile of up to four layers, and each layer is a pattern, a 3D shape or a text with its own instrument. Pull the drawer out from under the badge to see the pile: tap a layer to play it, drag it by its grip to reorder, tap the eye to hide it, tap the blend word to switch between on top, add, cut and invert, and swipe it left to copy or delete it. So a text can run over a plasma, or a cube can cut its outline out of a pattern.
+
+<p align="center">
+  <img src="docs/screens/layers.png" width="24%" alt="Three layers in the drawer under the badge">
+  <img src="docs/screens/library.png" width="24%" alt="The Library with all presets">
+</p>
+
 ### And also
 
 - A live preview that looks like the badge, with yellow, red, green, blue, purple or white LEDs. The color is for the preview only: the LEDs on the badge keep their own.
 - 30 app icons to choose from: five designs in six colors.
-- Random designs, undo and redo.
+- Random designs, undo, and redo by holding **Undo**.
 - **My Designs** keeps up to 100 designs, which you can rename, share and open again.
 - Export as a Badge Magic file.
 - Dark mode, large text, VoiceOver, and a side by side layout on iPad.
@@ -124,14 +133,14 @@ Install LED Lab from the source. AltStore detects new builds automatically and o
 ## Send to the badge
 
 1. Turn the badge on and briefly press its top button, so that it shows the Bluetooth symbol.
-2. In the app, choose **Pattern**, **3D** or **Text** at the top, pick a preset and tap **Send to Badge**. The first time, allow Bluetooth.
+2. In the app, make a design on the **Create** tab or pick one in the **Library**, and press **SEND** in the middle of the tab bar. The first time, allow Bluetooth.
 3. Keep the app open until it says "All packets sent."
 
 This replaces every message on the badge. The app sends pictures and text only and never changes the badge's firmware. If the app finds more than one badge, or is not sure it is one, it asks you to choose.
 
-If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **More** menu (the circle with three dots), choose **Settings…** and set **Sending** to **Careful**.
+If no badge is found, press the top button again, hold the badge close, and close other apps that may be connected to it. If the badge shows garbled frames, open the **Settings** tab and set **Sending** to **Careful**.
 
-The **More** menu also keeps a design, shares it as a Badge Magic file, and copies it for the web badge editor. **My Designs**, at the top left, holds what you kept.
+**Keep** and **Share**, in the frame of the badge, keep a design, share it as a Badge Magic file, and copy it for the web badge editor. **My Designs**, in the **Library** tab, holds what you kept.
 
 ## Flash firmware from a Mac
 
@@ -208,7 +217,11 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `design/icons` holds the programs that draw the app icons, and `scripts/install_icons.py` puts the finished pictures into the app.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
-- `App/Sources/Components` holds the keys, lamps and displays that the screens are built from, and the Mac app compiles the files of it that `Mac/project.yml` lists, so those must also build for macOS.
+- `App/Sources/App/Features.swift` lists the tabs, and `App/Sources/Create/Kinds` the kinds of layer; a tab or a kind is added or left out there.
+- `App/Sources/Components` holds the keys, lamps, faders, displays, the tab bar and the top bar that the screens are built from; `-demo components` shows them all on one screen. No screen uses system lists, sliders or switches.
+- `design/wireframes` draws quick wireframes of screens from a short description in `screens.py`: `python3 wire.py out && node render.js out/sheet.html out/sheet.png`.
+- A push to a branch named in `.github/workflows/ui-overhaul.yml` builds and tests the app, takes the simulator screenshots, and puts both in the `ui-overhaul-preview` prerelease.
+- The Mac app compiles the files of `Components` that `Mac/project.yml` lists, so those must also build for macOS.
 - `App/Doom` holds the Doom engine, in C, and `LabDoom.c`, which runs it on its own thread and hands its pictures to `App/Sources/Live/DoomFeed.swift`. The engine can not be started twice in one run of the app.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.

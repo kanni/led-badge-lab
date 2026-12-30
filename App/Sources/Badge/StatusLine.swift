@@ -51,14 +51,14 @@ struct StatusLine: View {
             if let problem = model.live.problem {
                 return StatusContent(symbol: "exclamationmark.triangle", text: problem, isStrong: true, lines: 3)
             }
-            let what: String = model.live.source == .subtitles ? "The badge shows what you say." : "The badge shows the part in the frame."
+            let what: String = model.live.source == .subtitles ? "It shows what you say." : "It shows the part in the frame."
             return StatusContent(symbol: nil, text: "Press the badge’s Bluetooth button, then START. " + what, lines: 2)
         }
         if let warning = model.info.warning {
             return StatusContent(symbol: "exclamationmark.triangle", text: warning, isStrong: true, lines: 2)
         }
         if !model.hasSent && showsHint {
-            return StatusContent(symbol: nil, text: "Press the badge’s top button so it shows the Bluetooth symbol. Sending replaces the messages on it.",
+            return StatusContent(symbol: nil, text: "Press the badge’s top button for Bluetooth. Sending replaces its messages.",
                                  lines: 2)
         }
         return StatusContent(symbol: nil, text: model.info.text)
