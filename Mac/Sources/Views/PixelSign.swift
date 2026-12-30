@@ -1,13 +1,5 @@
 import Foundation
 
-/// The badge: 44 columns of 11 LEDs. A frame holds one number for each column, bit 0 is the top LED.
-typealias Frame = [UInt16]
-
-enum Badge {
-    static let width = 44
-    static let height = 11
-}
-
 /// What the badge in the window shows. It is a sign that mirrors the state of the flash.
 /// Pure: every frame has 44 columns and uses rows 0 to 10 only.
 enum PixelSign {

@@ -75,9 +75,11 @@ struct ColourLampKey: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text(tint.name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        #if os(iOS)
         .accessibilityShowsLargeContentViewer {
             Text(tint.name)
         }
+        #endif
     }
 
     private var glass: RadialGradient {
@@ -108,6 +110,8 @@ struct ColourLampKey: View {
     }
 }
 
+// The app icon can only be changed on iOS.
+#if os(iOS)
 /// The four icon designs, each drawn in the colour in use. The design in use has a ring and a check mark.
 struct IconDesignRow: View {
     let color: LEDTint
@@ -180,6 +184,7 @@ struct IconDesignKey: View {
             }
     }
 }
+#endif
 
 /// One thing that is on or off, with a sentence about it and a key with a lamp that switches it.
 struct PanelSwitchRow: View {
@@ -230,9 +235,11 @@ struct PanelSwitchRow: View {
         .accessibilityValue(Text(isOn ? "On" : "Off"))
         .accessibilityHint(Text(note))
         .accessibilityAddTraits(.isToggle)
+        #if os(iOS)
         .accessibilityShowsLargeContentViewer {
             Text(name + (isOn ? " On" : " Off"))
         }
+        #endif
     }
 }
 

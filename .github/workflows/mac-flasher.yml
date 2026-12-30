@@ -2,16 +2,20 @@ name: Mac flasher
 
 # Builds LED Badge Flasher, the Mac app in Mac/ that flashes badge firmware: unit tests, the app with the
 # flashing tool wchisp inside, and screenshots of its demo states.
-# It only starts when the Mac app's own files change, so the iOS app's builds are not affected.
-# On the claude branch the zip and the screenshots go to one prerelease, mac-flasher-preview.
+# It only starts when files that the Mac app compiles change, so the iOS app's builds are not affected.
+# On the claude branches the zip and the screenshots go to one prerelease, mac-flasher-preview.
 # On main the zip is added to the latest-build release, if that release exists. Nothing else there is changed.
 # wchisp is built from source with Rust once and then kept in a cache, because building it takes minutes.
 on:
   workflow_dispatch:
   push:
-    branches: [claude/nice-keller-xe3mnn, main]
+    branches: [claude/nice-keller-xe3mnn, claude/funny-franklin-pytsa5, main]
     paths:
       - "Mac/**"
+      # The Mac app compiles these files of the iOS app as well: see the sources in Mac/project.yml.
+      - "App/Sources/Components/**"
+      - "App/Sources/Model/LEDTint.swift"
+      - "App/Sources/Engine/BadgeGrid.swift"
       - "scripts/build_mac.sh"
       - ".github/workflows/mac-flasher.yml"
 
@@ -162,7 +166,7 @@ jobs:
           source="build/wchisp-${WCHISP_VERSION}-source.crate"
           [ -f "$source" ] && files+=("$source")
           case "$GITHUB_REF_NAME" in
-            claude/nice-keller-xe3mnn)
+            claude/nice-keller-xe3mnn|claude/funny-franklin-pytsa5)
               tag=mac-flasher-preview
               notes="Preview of LED Badge Flasher for the Mac, commit ${GITHUB_SHA}, $(date -u '+%Y-%m-%d %H:%M') UTC. Not notarized: see the README for the first launch. Tests: ${{ steps.tests.outcome }}. wchisp: ${{ steps.app.outputs.tool }}."
               gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "Mac flasher preview" --notes "$notes"

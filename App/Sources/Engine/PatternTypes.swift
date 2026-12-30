@@ -1,11 +1,7 @@
 import Foundation
 
-/// The badge: 44 columns of 11 LEDs. A frame holds one number for each column, bit 0 is the top LED.
-typealias Frame = [UInt16]
-
-enum Badge {
-    static let width = 44
-    static let height = 11
+/// What the badge takes, and how fast it plays. Its size is in BadgeGrid.swift.
+extension Badge {
     /// The most frames the original firmware takes in one animation.
     static let maxFrames = 40
     /// The most frames any badge takes: on and off with the lean firmware.

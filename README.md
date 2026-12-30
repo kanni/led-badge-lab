@@ -208,6 +208,7 @@ Flashing replaces the badge's firmware. Only use a file that was made for your b
 - `scripts/make_fonts.py` makes `FontData.swift` from open fonts. Their licences are in `App/FontLicenses.txt`, which the app shows under **Font > Font Licenses**.
 - `design/icons` holds the programs that draw the app icons, and `scripts/install_icons.py` puts the finished pictures into the app.
 - `App/Sources/Bluetooth` finds the badge and sends the data.
+- `App/Sources/Components` holds the keys, lamps and displays that the screens are built from, and the Mac app compiles the files of it that `Mac/project.yml` lists, so those must also build for macOS.
 - `App/Doom` holds the Doom engine, in C, and `LabDoom.c`, which runs it on its own thread and hands its pictures to `App/Sources/Live/DoomFeed.swift`. The engine can not be started twice in one run of the app.
 - Do not raise the 8192 byte limit in `BadgePacket.swift`: a larger upload can permanently damage the badge.
 - A development build opened with `-demo <screen>` shows one screen with fixed content. `scripts/screenshots.sh` uses this to take simulator screenshots.

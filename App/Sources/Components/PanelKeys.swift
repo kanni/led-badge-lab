@@ -43,9 +43,11 @@ struct PanelActionKey: View {
         .accessibilityLabel(Text(name))
         .accessibilityHint(Text(hint))
         .accessibilityAddTraits(isLit ? .isSelected : [])
+        #if os(iOS)
         .accessibilityShowsLargeContentViewer {
             Text(name)
         }
+        #endif
     }
 }
 
@@ -106,8 +108,10 @@ struct ChoiceKeys<Value: Hashable>: View {
         .buttonStyle(PanelKeyStyle(isLit: isOn))
         .accessibilityLabel(Text(option.name))
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        #if os(iOS)
         .accessibilityShowsLargeContentViewer {
             Text(option.name)
         }
+        #endif
     }
 }

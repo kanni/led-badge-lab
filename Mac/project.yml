@@ -21,6 +21,16 @@ targets:
     sources:
       - path: Sources
       - path: Assets.xcassets
+      # The component library of the iOS app. The very same files are compiled, so that both apps look alike.
+      # Only files that need nothing else of the iOS app are listed.
+      - path: ../App/Sources/Components/Panel.swift
+      - path: ../App/Sources/Components/PanelKeys.swift
+      - path: ../App/Sources/Components/PanelScreens.swift
+      - path: ../App/Sources/Components/LEDViews.swift
+      - path: ../App/Sources/Components/SettingsControls.swift
+      # The LED colours, and the size of the badge with its two kinds of frame, which the components draw.
+      - path: ../App/Sources/Model/LEDTint.swift
+      - path: ../App/Sources/Engine/BadgeGrid.swift
     dependencies:
       - sdk: IOKit.framework
     settings:

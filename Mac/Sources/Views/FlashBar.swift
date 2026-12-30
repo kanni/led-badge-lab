@@ -4,63 +4,47 @@ import SwiftUI
 @MainActor
 struct FlashBar: View {
     let model: FlashModel
+    @Environment(\.ledTint) private var tint
+
+    /// The height of the flash key. The other states take as much room, so that the window keeps its size.
+    private static let keyHeight: CGFloat = 48
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             switch model.phase {
             case .waiting:
-                HStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .accessibilityLabel("Waiting")
-                        Text(model.statusText)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                HStack(spacing: 10) {
+                    PanelLamp(isOn: true)
+                    StatusLine(text: model.statusText)
                     Spacer(minLength: 0)
-                    Button("Cancel", role: .cancel) { model.cancelWaiting() }
-                        .buttonStyle(.bordered)
-                        .keyboardShortcut(.cancelAction)
-                }
-                .frame(minHeight: 50)
-            case .flashing(let progress):
-                // No button here: a flash that is interrupted leaves the badge without firmware.
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(model.statusText)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let fraction = progress.fraction {
-                        ProgressView(value: min(max(fraction, 0), 1))
-                            .accessibilityLabel("Flashing")
-                    } else {
-                        ProgressView()
-                            .progressViewStyle(.linear)
-                            .accessibilityLabel("Flashing")
+                    PanelActionKey(title: "CANCEL", name: "Cancel") {
+                        model.cancelWaiting()
                     }
+                    .frame(width: 84, height: 40)
+                    .keyboardShortcut(.cancelAction)
                 }
-                .frame(minHeight: 50)
+                .frame(minHeight: Self.keyHeight)
+            case .flashing(let progress):
+                // No key here: a flash that is interrupted leaves the badge without firmware.
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusLine(text: model.statusText)
+                    FlashMeter(fraction: progress.fraction)
+                }
+                .frame(minHeight: Self.keyHeight)
             case .idle, .done, .failed:
                 status
-                Button {
+                PanelActionKey(title: model.buttonTitle.uppercased(), name: model.buttonTitle, size: 15, isLight: true) {
                     model.flashTapped()
-                } label: {
-                    Text(model.buttonTitle)
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .frame(height: Self.keyHeight)
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.file == nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal)
+        .padding(.horizontal, FlasherLook.margin)
         .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.bottom, 14)
         .animation(.default, value: model.phaseKind)
     }
 
@@ -68,21 +52,66 @@ struct FlashBar: View {
     private var status: some View {
         switch model.phase {
         case .done:
-            Label(model.statusText, systemImage: "checkmark.circle.fill")
-                .font(.footnote)
-                .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Panel.lit(tint))
+                    .accessibilityHidden(true)
+                StatusLine(text: model.statusText, color: Panel.label)
+            }
         case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(.red)
-                .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(FlasherLook.warning)
+                    .accessibilityHidden(true)
+                StatusLine(text: message, color: FlasherLook.warning)
+                    .textSelection(.enabled)
+            }
         default:
-            Text(model.statusText)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            StatusLine(text: model.statusText)
         }
+    }
+}
+
+/// How far the flash is: a bar in the LED colour in a dark slot. The slot is empty while the share is not known;
+/// the badge above then shows a block that moves.
+private struct FlashMeter: View {
+    /// From 0 to 1, or nil if not known.
+    let fraction: Double?
+    @Environment(\.ledTint) private var tint
+
+    private static let height: CGFloat = 8
+
+    /// The share that is drawn, from 0 to 1.
+    private var share: Double {
+        guard let fraction = fraction, fraction.isFinite else { return 0 }
+        return min(max(fraction, 0), 1)
+    }
+
+    private var spoken: String {
+        fraction == nil ? "Starting" : "\(Int((share * 100).rounded())) percent"
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let lit: CGFloat = max(Self.height, proxy.size.width * CGFloat(share))
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.black.opacity(0.6))
+                if share > 0 {
+                    Capsule()
+                        .fill(tint.color(white: 0.25))
+                        .frame(width: lit)
+                        .shadow(color: tint.on.opacity(0.8), radius: 3)
+                }
+                Capsule()
+                    .strokeBorder(Panel.keyEdge, lineWidth: 1)
+            }
+        }
+        .frame(height: Self.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Flashing")
+        .accessibilityValue(spoken)
     }
 }

@@ -73,9 +73,11 @@ private struct PanelScreenLook: ViewModifier {
         content
             .background(Panel.background.ignoresSafeArea())
             .navigationTitle(title)
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Panel.background, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            #endif
             .environment(\.colorScheme, .dark)
     }
 }
